@@ -36,15 +36,18 @@ assert(V.MAX_SOURCE >= 120 && V.MAX_CLIP === 60 && V.MIN_CLIP === 5, 'الحدو
 
 /* ---------- ٣) فورم الموظفة ---------- */
 const SAL = read('sales/sales-stories.js'), SI = read('sales/index.html');
-assert(/id="vtRa"/.test(SAL) && /id="vtRb"/.test(SAL) && /id="vtPlay"/.test(SAL) && /id="vtCover"/.test(SAL) && /id="vtMute"/.test(SAL), 'المونتاج: بداية · نهاية · جرّبي · الغلاف · من غير صوت');
+assert(/id="vtStrip"/.test(SAL) && /id="vtHa"/.test(SAL) && /id="vtHb"/.test(SAL) && /id="vtPlay"/.test(SAL) && /id="vtCover"/.test(SAL) && /id="vtMute"/.test(SAL), 'المونتاج: شريط مشاهد بمقبضين · جرّبي · الغلاف · من غير صوت');
 assert(/\+ frame\n\s+\+ vtHtml\(\)/.test(SAL) && /vtBind\(\);/.test(SAL), 'المونتاج تحت الفيديو على طول ومربوط');
-assert(/ra\.oninput = function\(\)\{ move\('a'\); \}; rb\.oninput = function\(\)\{ move\('b'\); \};/.test(SAL) && !/oninput = function\(\)\{[^}]*renderVideo/.test(SAL), 'السحب بيحدّث من غير إعادة رسم الشاشة');
-assert(/if\(which === 'a' && a > b - 1\) a = Math\.max\(0, b - 1\);/.test(SAL) && /if\(which === 'b' && b < a \+ 1\) b = a \+ 1;/.test(SAL), 'البداية والنهاية ميعدّوش بعض (سلبي)');
+assert(/strip\.addEventListener\('pointermove', function\(e\)\{ if\(drag\) move\(drag, timeAt\(e\.clientX\)\); \}\);/.test(SAL) && !/function move\([^)]*\)\{[^}]*renderVideo/.test(SAL), 'السحب بيحدّث من غير إعادة رسم الشاشة');
+assert(/var VT_N = 10;/.test(SAL) && /list\[i\] = c\.toDataURL\('image\/jpeg', 0\.6\)/.test(SAL) && /V\.frames\.url === V\.url && \(V\.frames\.done \|\| V\.frames\.busy\)/.test(SAL), 'الشريط فيه ١٠ مشاهد من الفيديو وبتتعمل مرة واحدة');
+assert(/V\.frames = null;\n/.test(SAL), 'فيديو جديد = مشاهد جديدة (سلبي)');
+assert(/dir="ltr"/.test(SAL.slice(SAL.indexOf('id="vtStrip"') - 80, SAL.indexOf('id="vtStrip"') + 80)), 'الوقت في الشريط من الشمال لليمين حتى في الواجهة العربي');
+assert(/if\(which === 'a'\) a = Math\.min\(Math\.max\(0, val\), b - 1\); else b = Math\.max\(Math\.min\(D\(\), val\), a \+ 1\);/.test(SAL), 'البداية والنهاية ميعدّوش بعض (سلبي)');
 assert(/pv\.currentTime >= t\.b\)\{ pv\.pause\(\); try\{ pv\.currentTime = t\.a;/.test(SAL), 'المعاينة بتقف عند آخر المقطع');
 assert(/var maxSrc = VS\(\) \? VS\(\)\.MAX_SOURCE : MAXS \+ 15;/.test(SAL) && !/d > MAXS \+ 15\)\{ toast\('الفيديو أطول من دقيقة — قصّريه الأول'/.test(SAL), 'فيديو أطول من دقيقة بيتقبل (بيتقص هنا) — بدل ما كان بيترفض');
 assert(/if\(trimErr\)\{ toast\(trimErr, true\); return; \}/.test(SAL) && /!V\.trim && V\.dur > VS\(\)\.MAX_CLIP \+ 0\.5/.test(SAL), 'مفيش نشر بمقطع غلط أو فيديو طويل من غير قص (سلبي)');
 assert(/trim: \(VS\(\) && V\.trim\) \? VS\(\)\.trimToSave\(V\.trim, V\.dur\) : null, muted: !!V\.mute,/.test(SAL), 'النشر بيكتب trim و muted');
-assert(/V\.trim = null; V\.mute = false; V\.pos = 0;\n/.test(SAL) && /V\.pos = 0; V\.trim = null; V\.mute = false; \}/.test(SAL), 'فيديو جديد = مونتاج جديد (مفيش قص بيتسرّب) (سلبي)');
+assert(/V\.trim = null; V\.mute = false; V\.pos = 0;( V\.frames = null;)?\n/.test(SAL) && /V\.pos = 0; V\.trim = null; V\.mute = false; \}/.test(SAL), 'فيديو جديد = مونتاج جديد (مفيش قص بيتسرّب) (سلبي)');
 assert(/vs\.inTrim\(it\.t, V\.trim\) \? '' : ' ✂️'/.test(SAL), 'منتج لحظته برّه المقطع بيتعلّم للموظفة');
 assert(/video-shop-core\.js\?v=([2-9]|\d\d)/.test(SI) && /sales-stories\.js\?v=([7-9]|\d\d)/.test(SI), 'Sales بيحمّل النسخ الجديدة');
 
