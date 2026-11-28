@@ -1,4 +1,4 @@
-const CACHE_NAME = 'store-apps-shell-v668';
+const CACHE_NAME = 'store-apps-shell-v669';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

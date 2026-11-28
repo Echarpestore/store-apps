@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+// v1 — 🧭 لوحة تحكم المبيعات الجديدة: رئيسية (بحث + مستني مراجعتك + 5 أقسام) ← قايمة القسم ← بانل واحد
+'use strict';
+const fs = require('fs'), path = require('path'); const { execFileSync } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+let pass = 0, fail = 0; const ok = (c, m)=>{ if(c){ pass++; console.log('  ✅ ' + m); } else { fail++; console.log('  ❌ ' + m); } };
+const src = fs.readFileSync(path.join(ROOT, 'sales', 'admin-home.js'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'sales', 'index.html'), 'utf8');
+ok(/<script src="admin-home\.js\?v=\d+"><\/script>/.test(html) && html.indexOf('admin-home.js') > html.indexOf('sales-ui.js'), 'الملف محمّل بعد sales-ui.js');
+const noComments = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+ok(!/\.style\.display\s*=/.test(noComments), '🔐 سلبي: الملف مبيلمسش style.display بتاع أي بانل (الممنوع على الدور يفضل مخفي)');
+ok(/!a\.classList\.contains\('sah-on'\)/.test(src), 'سلبي: مفيش classList.add متكرر (كان بيعمل لفّة لا نهائية مع المراقبين)');
+
+const RUN = `
+const { chromium } = require('playwright');
+(async()=>{ const out = {}; const b = await chromium.launch(); const p = await b.newPage({ viewport:{ width:390, height:844 } }); p.setDefaultTimeout(8000);
+  const errs = []; p.on('pageerror', e=> errs.push(String(e.message).slice(0,140)));
+  await p.route('**/*', r=> r.request().url().startsWith('file:') ? r.continue() : r.abort());
+  await p.goto('file://' + ${JSON.stringify(path.join(ROOT, 'sales', 'index.html'))}, { waitUntil:'commit', timeout:15000 }).catch(()=>{}); await p.waitForTimeout(1800);
+  const vis = ()=> p.evaluate(()=> [...document.querySelectorAll('#admin > .panel')].filter(x=> !x.classList.contains('sales-panel-hidden') && x.style.display !== 'none').map(x=> (x.querySelector('h3,h4,.emp-hub-title')||{}).textContent.replace(/\\s+/g,' ').trim().slice(0,40)));
+  const txt = ()=> p.evaluate(()=> document.getElementById('sahHost').innerText);
+  await p.evaluate(()=>{ const f = document.getElementById('loadFailBanner'); if(f) f.remove();
+    document.getElementById('leaveBadge').textContent = '3';
+    const ps = [...document.querySelectorAll('#admin > .panel')]; const sal = ps.find(x=> /الرواتب الشهرية/.test(x.textContent.slice(0,80))); sal.dataset.roleHidden = '1'; sal.style.display = 'none'; window.__sal = ps.indexOf(sal);
+    document.getElementById('admin').classList.add('show'); });
+  await p.waitForTimeout(400);
+  out.home = await txt(); out.homeVis = await vis();
+  out.groups = await p.evaluate(()=> [...document.querySelectorAll('[data-sah-group]')].map(x=> x.dataset.sahGroup));
+  await p.click('[data-sah-group="money"]'); await p.waitForTimeout(200); out.money = await txt(); out.moneyVis = await vis();
+  await p.evaluate(()=>{ [...document.querySelectorAll('.sah-row')].find(x=> /سجل السلف/.test(x.textContent)).click(); }); await p.waitForTimeout(200); out.panelVis = await vis(); out.panelBar = await txt();
+  await p.click('[data-sah-back]'); await p.waitForTimeout(300); out.afterBack = await p.evaluate(()=> salesAdminHome.state()); out.afterBackVis = await vis();
+  await p.evaluate(()=> salesAdminHome.panel(window.__sal)); await p.waitForTimeout(150); out.forbidden = await vis(); out.forbiddenState = await p.evaluate(()=> salesAdminHome.state());
+  await p.evaluate(()=> salesAdminHome.home()); await p.fill('#sahSearch', 'عمولة'); await p.waitForTimeout(200); out.search = await txt();
+  await p.fill('#sahSearch', 'الرواتب الشهرية'); await p.waitForTimeout(200); out.searchForbidden = await txt();
+  await p.fill('#sahSearch', 'زززز'); await p.waitForTimeout(200); out.searchNone = await txt(); out.searchVis = await vis();
+  await p.fill('#sahSearch', ''); await p.waitForTimeout(150);
+  await p.evaluate(()=> window.showSalesAdminSection('payroll')); await p.waitForTimeout(200); out.legacy = await p.evaluate(()=> salesAdminHome.state()); out.legacyVis = await vis();
+  await p.evaluate(()=>{ document.getElementById('admin').classList.remove('show'); }); await p.waitForTimeout(100);
+  await p.evaluate(()=>{ document.getElementById('admin').classList.add('show'); }); await p.waitForTimeout(300); out.reopen = await p.evaluate(()=> salesAdminHome.state()); out.reopenVis = await vis();
+  out.review = await p.evaluate(()=> (document.querySelector('.sah-review')||{}).innerText || '');
+  out.groupOf = await p.evaluate(()=> ['إعدادات السلف','سجل السلف','رصيد الوقت والخصومات (الشهر الحالي)','إعدادات رصيد الوقت','كشف الخصومات','مواعيد الحضور المحددة','سجل الحضور الكامل (كل السنة)','أداء الموظف + رضا العميل','فريق العمل'].map(salesAdminHomeGroupOf));
+  out.clean = await p.evaluate(()=> [salesAdminHomeCleanTitle('📩 طلبات الإذن 3'), salesAdminHomeCleanTitle('🔐 كود المدير (صلاحيات محدودة)')]);
+  out.errs = errs.filter(e=> !/firebase|import|Failed to fetch|module/i.test(e)); await b.close(); console.log(JSON.stringify(out)); process.exit(0);
+})().catch(e=>{ console.error(e); process.exit(1); });`;
+const tmp = path.join(require('os').tmpdir(), 'sah-' + Date.now() + '.js'); fs.writeFileSync(tmp, RUN);
+let out; try{ out = JSON.parse(execFileSync(process.execPath, [tmp], { cwd: ROOT, encoding:'utf8', timeout: 120000 }).trim().split('\n').pop()); } finally { try{ fs.unlinkSync(tmp); }catch(e){} }
+ok(out.groups.join() === 'team,att,money,perf,set', 'الرئيسية: 5 أقسام بالترتيب');
+ok(out.homeVis.length === 0, 'سلبي: الرئيسية مفيهاش أي بانل مفتوح (كانت صفحة طويلة)');
+ok(/مستني مراجعتك/.test(out.review) && /3/.test(out.review) && /طلبات إذن/.test(out.review), '«مستني مراجعتك» بيعرض عدد طلبات الإذن');
+ok(!/مخالفات|موظفين جداد/.test(out.review), 'سلبي: العدّاد اللي بصفر مش بيظهر');
+ok(/سجل السلف/.test(out.money) && /كشف الخصومات/.test(out.money) && out.moneyVis.length === 0, 'قسم الفلوس: قايمة عناوين من غير بانلات مفتوحة');
+ok(!/الرواتب الشهرية/.test(out.money), '🔐 سلبي: البانل الممنوع على الدور مش في القايمة');
+ok(out.money.indexOf('كشف الخصومات') < out.money.indexOf('سجل السلف'), 'السجلات تحت والشغل اليومي فوق');
+ok(out.panelVis.length === 1 && /سجل السلف/.test(out.panelVis[0]) && /الفلوس/.test(out.panelBar), 'فتح بند = بانل واحد بس + اسم القسم فوق');
+ok(out.afterBack.type === 'group' && out.afterBack.key === 'money' && out.afterBackVis.length === 0, 'رجوع من البانل = قايمة القسم');
+ok(out.forbidden.length === 0 && out.forbiddenState.type !== 'panel', '🔐 سلبي: فتح بانل ممنوع مباشرة = مرفوض');
+ok(/عمولة النقط الشهرية/.test(out.search), 'البحث بيلاقي البند بالاسم');
+ok(!/الرواتب الشهرية\n/.test(out.searchForbidden + '\n') || /مفيش نتيجة/.test(out.searchForbidden), '🔐 سلبي: البحث مش بيطلّع الممنوع');
+ok(/مفيش نتيجة/.test(out.searchNone) && out.searchVis.length === 0, 'سلبي: بحث من غير نتيجة = رسالة واضحة ومفيش بانلات');
+ok(out.legacy.type === 'group' && out.legacy.key === 'money' && out.legacyVis.length === 0, 'التنقل القديم (payroll) بيفتح قايمة الفلوس الجديدة');
+ok(out.reopen.type === 'home' && out.reopenVis.length === 0, 'كل ما اللوحة تتفتح تبدأ من الرئيسية');
+ok(JSON.stringify(out.groupOf) === JSON.stringify(['set','money','att','set','money','team','att','perf','team']), 'توزيع البنود على الأقسام صح');
+ok(out.clean[0] === 'طلبات الإذن' && out.clean[1] === 'كود المدير (صلاحيات محدودة)', 'العناوين من غير إيموجي ولا عدّادات');
+ok(!out.errs.length, 'مفيش أخطاء JS من الملف: ' + out.errs.join(' | '));
+console.log(`\n${fail ? '❌' : '✅'} sales admin home v1: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
