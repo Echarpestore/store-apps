@@ -230,7 +230,7 @@
   function setBlob(b){
     if(V.url) try{ URL.revokeObjectURL(V.url); }catch(e){}
     V.blob = b; V.url = URL.createObjectURL(b);
-    V.trim = null; V.mute = false; V.pos = 0;
+    V.trim = null; V.mute = false; V.pos = 0; V.frames = null;
     makeThumb(V.url).then(function(t){ V.thumb = t; renderVideo(); }).catch(function(){ renderVideo(); });
     renderVideo();
   }
@@ -278,42 +278,116 @@
   }
   /* ✂️ المونتاج: قص البداية والنهاية (من غير إعادة ترميز — العميلة بتشوف المقطع بس) · من غير صوت · صورة الغلاف من أي لقطة.
      السلايدر بيحدّث الأرقام والفيديو على طول من غير إعادة رسم الشاشة (عشان السحب يفضل ناعم). */
+  /* 🎞️ مشاهد الشريط: ١٠ لقطات صغيرة من الفيديو — بتتعمل مرة لكل فيديو (V.frames) وبتتملى في الشريط من غير إعادة رسم */
+  var VT_N = 10;
+  function vtCss(){
+    if($('vtCss')) return;
+    var c = document.createElement('style'); c.id = 'vtCss';
+    c.textContent = '.vtStrip{position:relative;height:64px;border-radius:12px;overflow:hidden;background:#0b0c10;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}'
+      + '.vtFrames{position:absolute;inset:0;display:flex}.vtFrames span{flex:1;min-width:0;background:#1b1e27 center/cover no-repeat;border-left:1px solid rgba(0,0,0,.35)}.vtFrames span:first-child{border-left:0}'
+      + '.vtFrames span.ld{background:linear-gradient(90deg,#1b1e27,#262a35,#1b1e27);background-size:200% 100%;animation:vtLd 1.2s linear infinite}@keyframes vtLd{to{background-position:-200% 0}}'
+      + '.vtShade{position:absolute;top:0;bottom:0;background:rgba(8,9,12,.72);pointer-events:none}.vtShade.l{left:0}.vtShade.r{right:0}'
+      + '.vtSel{position:absolute;top:0;bottom:0;border-top:3px solid #f5c542;border-bottom:3px solid #f5c542;box-sizing:border-box;pointer-events:none}'
+      + '.vtH{position:absolute;top:-3px;bottom:-3px;width:16px;background:#f5c542;pointer-events:auto;cursor:ew-resize;display:grid;place-items:center}'
+      + '.vtH::after{content:"";width:3px;height:22px;border-radius:2px;background:#5a4300}.vtH.a{left:0;border-radius:9px 0 0 9px}.vtH.b{right:0;border-radius:0 9px 9px 0}'
+      + '.vtH:focus-visible{outline:2px solid #fff;outline-offset:1px}'
+      + '.vtHead{position:absolute;top:-2px;bottom:-2px;width:3px;margin-left:-1.5px;background:#fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}';
+    document.head.appendChild(c);
+  }
+  function vtFramesHtml(){
+    var f = (V.frames && V.frames.url === V.url) ? V.frames.list : [];
+    var h = ''; for(var i = 0; i < VT_N; i++) h += f[i] ? '<span style="background-image:url(' + f[i] + ')"></span>' : '<span class="ld"></span>';
+    return h;
+  }
+  function vtMakeFrames(){
+    if(!V.url || !(V.dur > 0)) return;
+    if(V.frames && V.frames.url === V.url && (V.frames.done || V.frames.busy)) return;
+    var url = V.url, dur = V.dur, list = [];
+    V.frames = { url: url, list: list, busy: true, done: false };
+    var v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    var c = document.createElement('canvas'), g = c.getContext('2d'), i = 0;
+    var fill = function(){ var box = $('vtFrames'); if(box && V.url === url) box.innerHTML = vtFramesHtml(); };
+    var next = function(){
+      if(V.url !== url){ try{ v.removeAttribute('src'); v.load(); }catch(e){} return; }
+      if(i >= VT_N){ V.frames.busy = false; V.frames.done = true; try{ v.removeAttribute('src'); v.load(); }catch(e){} return; }
+      try{ v.currentTime = Math.min(dur - 0.05, dur * (i + 0.5) / VT_N); }catch(e){ V.frames.busy = false; }
+    };
+    v.onloadeddata = function(){ c.height = 112; c.width = Math.max(40, Math.round(112 * (v.videoWidth || 360) / (v.videoHeight || 640))); next(); };
+    v.onseeked = function(){ try{ g.drawImage(v, 0, 0, c.width, c.height); list[i] = c.toDataURL('image/jpeg', 0.6); }catch(e){} i++; fill(); next(); };
+    v.onerror = function(){ V.frames.busy = false; };
+  }
   function vtGet(){ var vs = VS(); if(!vs) return null; if(!V.trim && V.dur > 0) V.trim = vs.defaultTrim(V.dur); return V.trim; }
   function vtHtml(){
-    var vs = VS(); if(!vs || !V.url) return '';
+    var vs = VS(); if(!vs || !V.url) return ''; vtCss();
     var t = vtGet(); if(!t) return '<div class="stTips">✂️ المونتاج هيظهر أول ما الفيديو يحمّل…</div>';
     var d = Math.max(V.dur, t.b), err = vs.trimError(t, V.dur);
     return '<div class="stLbl" style="margin-top:6px">✂️ المونتاج</div>'
       + '<div class="stProd" style="display:flex;flex-direction:column;gap:10px">'
       + '<div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:800"><span>البداية: <b id="vtA">' + vs.fmtTime(t.a) + '</b></span><span id="vtLen" style="color:' + (err ? '#ffb4a8' : 'var(--gold,#d4a84b)') + '">المقطع: ' + vs.fmtTime(t.len) + '</span><span>النهاية: <b id="vtB">' + vs.fmtTime(t.b) + '</b></span></div>'
-      + '<input type="range" id="vtRa" min="0" max="' + d + '" step="0.1" value="' + t.a + '" aria-label="بداية المقطع" style="width:100%">'
-      + '<input type="range" id="vtRb" min="0" max="' + d + '" step="0.1" value="' + t.b + '" aria-label="نهاية المقطع" style="width:100%">'
+      /* 🎞️ شريط القص بمشاهد الفيديو: الوقت من الشمال لليمين، والمقبضين الأصفر بيتسحبوا */
+      + '<div class="vtStrip" id="vtStrip" dir="ltr" role="group" aria-label="شريط القص">'
+      +   '<div class="vtFrames" id="vtFrames">' + vtFramesHtml() + '</div>'
+      +   '<i class="vtShade l" id="vtSl"></i><i class="vtShade r" id="vtSr"></i>'
+      +   '<div class="vtSel" id="vtSel"><b class="vtH a" id="vtHa" role="slider" aria-label="بداية المقطع" tabindex="0"></b><b class="vtH b" id="vtHb" role="slider" aria-label="نهاية المقطع" tabindex="0"></b></div>'
+      +   '<i class="vtHead" id="vtHead"></i>'
+      + '</div>'
+      + '<div class="stTips" style="margin-top:-4px">اسحبي المقبض الأصفر من الشمال (البداية) ومن اليمين (النهاية) — ودوسي على أي مشهد تشوفيه</div>'
       + '<div id="vtErr" class="stTips" style="color:#ffb4a8;' + (err ? '' : 'display:none') + '">' + esc(err) + '</div>'
       + '<div class="stRow"><button class="stBtn" type="button" id="vtPlay" style="flex:1">▶ جرّبي المقطع</button><button class="stBtn" type="button" id="vtCover" style="flex:1">🖼️ الغلاف من اللقطة دي</button></div>'
       + '<label class="stChk" style="margin:0"><input type="checkbox" id="vtMute" ' + (V.mute ? 'checked' : '') + '> من غير صوت الفيديو</label>'
       + '</div>';
   }
   function vtBind(){
-    var vs = VS(), pv = $('vdPrev'), ra = $('vtRa'), rb = $('vtRb'); if(!vs || !pv) return;
+    var vs = VS(), pv = $('vdPrev'); if(!vs || !pv) return;
     // مدة الفيديو الحقيقية (فيديو الكاميرا ساعات بييجي من غير مدة) → أول ما تتعرف المونتاج يظهر
     pv.addEventListener('loadedmetadata', function(){ if(isFinite(pv.duration) && pv.duration > 0 && Math.abs(pv.duration - V.dur) > 1){ V.dur = Math.round(pv.duration * 10) / 10; V.trim = null; vKeep(); renderVideo(); } else if(!V.trim && V.dur > 0){ renderVideo(); } }, { once:true });
     pv.muted = !!V.mute;
     pv.addEventListener('timeupdate', function(){ var t = V.trim; if(t && !pv.paused && pv.currentTime >= t.b){ pv.pause(); try{ pv.currentTime = t.a; }catch(e){} } });
-    if(!ra || !rb) return;
+    var strip = $('vtStrip'); if(!strip) return;
+    vtMakeFrames();
+    var D = function(){ return Math.max(V.dur, (V.trim && V.trim.b) || 0) || 1; };
+    var pct = function(t){ return Math.max(0, Math.min(100, t / D() * 100)); };
+    var place = function(){
+      var t = V.trim; if(!t) return;
+      $('vtSl').style.width = pct(t.a) + '%'; $('vtSr').style.width = (100 - pct(t.b)) + '%';
+      var sel = $('vtSel'); sel.style.left = pct(t.a) + '%'; sel.style.width = (pct(t.b) - pct(t.a)) + '%';
+    };
     var paint = function(){
       var t = V.trim, err = vs.trimError(t, V.dur);
       $('vtA').textContent = vs.fmtTime(t.a); $('vtB').textContent = vs.fmtTime(t.b);
       var l = $('vtLen'); l.textContent = 'المقطع: ' + vs.fmtTime(t.len); l.style.color = err ? '#ffb4a8' : 'var(--gold,#d4a84b)';
       var e = $('vtErr'); e.textContent = err; e.style.display = err ? '' : 'none';
+      place();
     };
-    var move = function(which){
-      var a = Number(ra.value), b = Number(rb.value);
-      if(which === 'a' && a > b - 1) a = Math.max(0, b - 1);
-      if(which === 'b' && b < a + 1) b = a + 1;
-      V.trim = vs.normTrim(a, b, V.dur); ra.value = V.trim.a; rb.value = V.trim.b; paint();
+    var head = function(){ var h = $('vtHead'); if(h) h.style.left = pct(pv.currentTime || 0) + '%'; };
+    pv.addEventListener('timeupdate', head); pv.addEventListener('seeked', head);
+    /* حركة مقبض: البداية والنهاية ميقربوش من بعض أقل من ثانية */
+    var move = function(which, val){
+      var a = V.trim.a, b = V.trim.b;
+      if(which === 'a') a = Math.min(Math.max(0, val), b - 1); else b = Math.max(Math.min(D(), val), a + 1);
+      V.trim = vs.normTrim(a, b, V.dur); paint();
       try{ pv.pause(); pv.currentTime = which === 'a' ? V.trim.a : Math.max(V.trim.a, V.trim.b - 0.3); }catch(e){}
+      head();
     };
-    ra.oninput = function(){ move('a'); }; rb.oninput = function(){ move('b'); };
+    var timeAt = function(x){ var r = strip.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / (r.width || 1))) * D(); };
+    var drag = null;
+    strip.addEventListener('pointerdown', function(e){
+      var t = timeAt(e.clientX), onH = e.target && e.target.classList && e.target.classList.contains('vtH');
+      /* الصباع تخين: أي دوسة على بعد ٢٨ بكسل من مقبض بتمسكه (الأقرب) */
+      var r = strip.getBoundingClientRect(), xa = r.left + r.width * pct(V.trim.a) / 100, xb = r.left + r.width * pct(V.trim.b) / 100;
+      var da = Math.abs(e.clientX - xa), db = Math.abs(e.clientX - xb);
+      if(onH) drag = e.target.id === 'vtHa' ? 'a' : 'b';
+      else if(Math.min(da, db) <= 28) drag = da <= db ? 'a' : 'b';
+      else { drag = null; try{ pv.pause(); pv.currentTime = t; }catch(er){} head(); return; }   // دوسة على مشهد = شوفيه
+      try{ strip.setPointerCapture(e.pointerId); }catch(er){}
+      e.preventDefault();
+    });
+    strip.addEventListener('pointermove', function(e){ if(drag) move(drag, timeAt(e.clientX)); });
+    var stop = function(){ drag = null; };
+    strip.addEventListener('pointerup', stop); strip.addEventListener('pointercancel', stop);
+    /* الكيبورد/قارئ الشاشة: الأسهم بتحرّك المقبض ربع ثانية */
+    ['vtHa', 'vtHb'].forEach(function(id){ var h = $(id); if(h) h.onkeydown = function(e){ var k = e.key === 'ArrowRight' ? 0.25 : (e.key === 'ArrowLeft' ? -0.25 : 0); if(!k) return; e.preventDefault(); move(id === 'vtHa' ? 'a' : 'b', (id === 'vtHa' ? V.trim.a : V.trim.b) + k); }; });
+    place(); head();
     $('vtPlay').onclick = function(){ try{ pv.currentTime = V.trim.a; pv.muted = !!V.mute; pv.play(); }catch(e){} };
     $('vtMute').onchange = function(){ V.mute = $('vtMute').checked; pv.muted = V.mute; };
     $('vtCover').onclick = function(){
