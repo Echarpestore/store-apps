@@ -41,7 +41,7 @@ function boot(){
 function hook(){
   var scr = document.getElementById('screen'), title = document.getElementById('hTitle'); if(!scr || !title) return;
   var n = pending().length, t = title.textContent.trim();
-  if(t === 'المزيد' && !document.getElementById('o2StRow')){
+  if((t === 'المزيد' || t === 'الكل') && !document.getElementById('o2StRow')){
     var card = scr.querySelector('.card'); if(card){
       var row = document.createElement('div'); row.className = 'row first'; row.id = 'o2StRow';
       row.innerHTML = '<div class="n"><b>📸 الستوري والمنتجات</b><small>الموظفات بيصوّروا من Sales · انت بتوافق وتعدّل قبل النشر · الدور والنقط</small></div><span class="pill ' + (n ? 'p-bad' : 'p-acc') + '">' + (n ? n + ' مستنية' : 'افتح ›') + '</span>';

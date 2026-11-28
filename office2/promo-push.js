@@ -40,7 +40,7 @@ function boot(){
 }
 function hook(){
   var scr = document.getElementById('screen'), title = document.getElementById('hTitle'); if(!scr || !title) return;
-  if(title.textContent.trim() !== 'المزيد' || document.getElementById('o2PpRow')) return;
+  var _tt = title.textContent.trim(); if((_tt !== 'المزيد' && _tt !== 'الكل') || document.getElementById('o2PpRow')) return;
   var card = scr.querySelector('.card'); if(!card) return;
   var row = document.createElement('div'); row.className = 'row'; row.id = 'o2PpRow';
   row.innerHTML = '<div class="n"><b>📣 إشعار عرض لكل العميلات</b><small>رسالة واحدة توصل لكل اللي منزّلين التطبيق · مرة في اليوم</small></div><span class="pill p-acc">افتح ›</span>';

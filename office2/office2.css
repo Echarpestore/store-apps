@@ -1,5 +1,6 @@
 /* Office 2 — v1 — نظيف، فاتح، خط كبير، لون واحد */
-:root{--bg:#f4f5f7;--card:#fff;--ink:#141821;--sub:#6b7280;--line:#e6e8ee;--acc:#1f5eff;--good:#15a35f;--bad:#e2443a;--warn:#e39b12;--soft:#eef3ff;--r:16px}
+/* v3 (28-11): اللون الأخضر الجديد (نفس لوحة تحكم المبيعات) */
+:root{--bg:#F4F2EE;--card:#fff;--ink:#1B1F24;--sub:#5E6670;--line:#E7E3DB;--acc:#0E6655;--good:#0E7A4B;--bad:#B3261E;--warn:#e39b12;--soft:#E4F2EE;--r:18px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button,input,select{font-family:inherit}
@@ -54,3 +55,22 @@ button,input,select{font-family:inherit}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hint{font-size:11px;color:var(--sub);margin-top:6px}
 .link{color:var(--acc);font-weight:800;cursor:pointer;font-size:12px}
+
+/* v3 — كارت المبيعات الرئيسي */
+.card.hero{background:#0E6655;color:#fff;border:0}
+.card.hero h3{color:#CFE6E0;font-size:13px;font-weight:700;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.card.hero h3 .money{color:#fff;font-size:34px;font-weight:800;line-height:1.1;flex-basis:100%;order:2}
+.card.hero h3 small{color:#CFE6E0;order:3}
+.card.hero .hint{color:#CFE6E0}
+.card.hero .kpi{background:#0A4D40}.card.hero .kpi small{color:#CFE6E0}.card.hero .kpi b{color:#fff}
+.card.hero .kpi .up,.card.hero .kpi .good{color:#9FE3C4}.card.hero .kpi .down,.card.hero .kpi .bad{color:#FFC2BD}
+.card.hero .skel{background:#0A4D40}
+/* v3 — شاشة «الكل»: بحث + مجموعات + مربعات بأسماء قصيرة */
+.all-search{display:flex;align-items:center;gap:10px;height:48px;border-radius:16px;border:1px solid var(--line);background:#fff;padding:0 14px;margin-bottom:12px}
+.all-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:15px;color:var(--ink)}
+.all-g{margin:0 4px 8px;font-size:13px;font-weight:800;color:var(--sub)}
+.all-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.all-t{min-height:52px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer}
+.all-t b{font-size:14px;font-weight:800;min-width:0}
+.all-empty{display:none;text-align:center;color:var(--sub);font-size:14px;padding:18px 0}
+.card.hero .kpi .d.up{color:#9FE3C4}.card.hero .kpi .d.dn{color:#FFC2BD}.card.hero .kpi .d{color:#CFE6E0}

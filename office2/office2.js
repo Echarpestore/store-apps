@@ -304,7 +304,7 @@ function rToday(){
     return `<div class="row" onclick="O2.go('emp','${e.id}')"><span class="sdot ${s?(brk?'brk':''):'off'}"></span><div class="n"><b>${esc(e.name)} · ${esc(String(e.branch||'').replace('echarpe ',''))}</b><small>${st} · ${pointsIn(e.id, t0, now)} نقطة النهاردة</small></div>${pill}</div>`;
   }).join('');
   return `<div class="full">${al}</div>
-    <div class="card"><h3>💰 مبيعات النهاردة · <span class="money">${salesLoading ? '…' : n0(branches().reduce((n,b)=> n + sumTotal(todaySales(b, t0)), 0))}</span> <small>${salesLoading ? 'بيتحمّل…' : 'لحد ' + hm(now) + ' · اضغط الفرع للتفاصيل'}</small></h3>${D.salesErr ? `<div class="alert bad" style="cursor:default">⚠️ تعذر قراية الفواتير (${esc(D.salesErr)}) — الرقم ممكن يكون ناقص. افتح Office تاني.</div>` : ''}<div class="hint" style="margin:0 0 6px">يوم الشغل من ${String(BIZ_HOUR).padStart(2,'0')}:00 لـ ${String(BIZ_HOUR).padStart(2,'0')}:00 — نفس تقفيل اليوم في الكاشير</div>${salesLoading ? '<div class="skel"></div>' : `<div class="kpis">${kp || '<div class="empty">—</div>'}</div>`}</div>
+    <div class="card hero"><h3>💰 مبيعات النهاردة · <span class="money">${salesLoading ? '…' : n0(branches().reduce((n,b)=> n + sumTotal(todaySales(b, t0)), 0))}</span> <small>${salesLoading ? 'بيتحمّل…' : 'لحد ' + hm(now) + ' · اضغط الفرع للتفاصيل'}</small></h3>${D.salesErr ? `<div class="alert bad" style="cursor:default">⚠️ تعذر قراية الفواتير (${esc(D.salesErr)}) — الرقم ممكن يكون ناقص. افتح Office تاني.</div>` : ''}<div class="hint" style="margin:0 0 6px">يوم الشغل من ${String(BIZ_HOUR).padStart(2,'0')}:00 لـ ${String(BIZ_HOUR).padStart(2,'0')}:00 — نفس تقفيل اليوم في الكاشير</div>${salesLoading ? '<div class="skel"></div>' : `<div class="kpis">${kp || '<div class="empty">—</div>'}</div>`}</div>
     <div class="card"><h3>👥 مين موجود دلوقتي <small>${present.length} من ${emps.length}</small></h3>${rows || '<div class="empty">لسه مفيش موظفين</div>'}</div>`;
 }
 function todayShift(e){ const t0 = caiDayStart(Date.now()); return D.shifts.find(s=> s.employeeId===e.id && s.clockInTs >= t0 && s.clockOutTs); }
@@ -755,10 +755,26 @@ async function shDecide(id, status, ts){
 function invoiceAny(id){ const all = windowSales(0); const s = all.find(x=> x.id===id); if(!s) return; const k = bizKey(saleMs(s)); if(!dayCache[k]) dayCache[k] = { rows:[], done:false }; if(!dayCache[k].rows.some(x=>x.id===id)) dayCache[k].rows.push(s); invoiceSheet(k, id); }
 
 /* ---------- ٥) المزيد ---------- */
+/* v18 (28-11) — «الكل»: بحث + 4 مجموعات بأسماء قصيرة (كانت قايمة طويلة بشرح تحت كل سطر). الشرح بقى للبحث بس. */
+const ALL_GROUPS = [ ['الفروع', ['live','cctv','days','activity','incidents']], ['الموظفين', ['tasks','hire']], ['الفلوس', ['cash','accounts']], ['البضاعة والتقارير', ['short','reports']] ];
+function allTiles(){
+  const items = { activity: { icon:'🛡️', title:'الحماية', desc:'نشاط مريب على الكاشير بالفيديو واللقطات درج من غير بيع أصناف اتمسحت خصم استبدال نقط مرتجع', n:0 } };
+  Object.keys(MODS).forEach(k=>{ const m = MODS[k]; items[k] = { icon: m.icon||'', title: m.title||k, desc: m.desc||'', n: m.badge ? (m.badge()||0) : 0 }; });
+  const used = {}; const groups = ALL_GROUPS.map(g=> [g[0], g[1].filter(k=> items[k]).map(k=>{ used[k] = 1; return k; })]);
+  const rest = Object.keys(items).filter(k=> !used[k]).sort((a,b)=> ((MODS[a]||{}).order||99) - ((MODS[b]||{}).order||99));
+  if(rest.length) groups.push(['تاني', rest]);
+  return { items, groups: groups.filter(g=> g[1].length) };
+}
+O2.allFilter = (q)=>{ q = String(q||'').trim().toLowerCase(); let any = 0;
+  document.querySelectorAll('.all-grp').forEach(g=>{ let n = 0; g.querySelectorAll('.all-t').forEach(t=>{ const hit = !q || String(t.dataset.k||'').toLowerCase().indexOf(q) >= 0; t.style.display = hit ? '' : 'none'; if(hit) n++; }); g.style.display = n ? '' : 'none'; any += n; });
+  const e = document.getElementById('allEmpty'); if(e) e.style.display = any ? 'none' : 'block'; };
 function rMore(){
-  head('المزيد', '');
-  return `<div class="card"><div class="row first" onclick="O2.go('activity')"><div class="n"><b>🛡️ الحماية</b><small>نشاط مريب على الكاشير بالفيديو واللقطات: درج من غير بيع · أصناف اتمسحت · خصم بدون عميلة · استبدال نقط · مرتجع بدون فاتورة</small></div><span class="pill p-acc">افتح ›</span></div>
-    ${Object.keys(MODS).sort((a,b)=> (MODS[a].order||99) - (MODS[b].order||99)).map(k=>{ const m = MODS[k]; const n = m.badge ? m.badge() : 0; return `<div class="row" onclick="O2.go('${k}')"><div class="n"><b>${m.icon||''} ${esc(m.title||k)}</b><small>${esc(m.desc||'')}</small></div>${n?`<span class="pill p-bad">${n}</span>`:'<span class="pill p-acc">افتح ›</span>'}</div>`; }).join('')}
+  head('الكل', '');
+  const T = allTiles();
+  return `<label class="all-search"><span>🔍</span><input type="search" placeholder="دوّر: كاميرات، حسابات، تاسكات…" aria-label="بحث" oninput="O2.allFilter(this.value)"></label>
+    ${T.groups.map(g=> `<div class="all-grp"><div class="all-g">${g[0]}</div><div class="all-grid">${g[1].map(k=>{ const m = T.items[k]; return `<div class="all-t" data-k="${esc(m.title + ' ' + m.desc)}" onclick="O2.go('${k}')"><b>${m.icon} ${esc(m.title)}</b>${m.n ? `<span class="pill p-bad">${m.n}</span>` : ''}</div>`; }).join('')}</div></div>`).join('')}
+    <div id="allEmpty" class="all-empty">مفيش نتيجة</div>
+    <div class="card">
     ${bioSupported() && gateHash ? (bioRec() ? `<div class="row" onclick="O2.bioForget()"><div class="n"><b>👆 الدخول بالبصمة / Face ID</b><small>مفعّل على الجهاز ده — دوس عشان تشيله</small></div><span class="pill p-good">مفعّل</span></div>` : `<div class="row" onclick="O2.bioEnroll()"><div class="n"><b>👆 الدخول بالبصمة / Face ID</b><small>بدل ما تكتب الكود كل مرة — على الجهاز ده بس</small></div><span class="pill p-acc">فعّل ›</span></div>`) : ''}
     <div class="row" onclick="O2.oldOffice()"><div class="n"><b>🗂️ Office القديم</b><small>الشاشة القديمة زي ما هي — لو احتجت حاجة لسه مش هنا</small></div><span class="pill p-gray">افتح ›</span></div>
     <div class="row" onclick="O2.logout()"><div class="n"><b>🚪 خروج</b></div></div></div>
