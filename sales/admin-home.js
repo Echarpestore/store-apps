@@ -117,8 +117,22 @@
       var show = view.type === 'panel' && i === view.index && allowed(p);
       p.classList.toggle('sales-panel-hidden', !show);
       p.classList.remove('sales-search-match');
+      /* البانلات القديمة «مطوية» (أكورديون) — البند المفتوح لازم يبان محتواه على طول من غير ضغطة زيادة */
+      if(show) markHelp(p);
+      if(show && p.classList.contains('collapsed')){ p.classList.remove('collapsed'); var hd = p.querySelector('h3'); if(hd) hd.classList.add('open'); }
     });
     var a = admin(); if(a && !a.classList.contains('sah-on')) a.classList.add('sah-on');   /* مهم: add على class موجود بيسجّل mutation برضه → لفّة لا نهائية مع المراقبين */
+  }
+  /* فقرات الشرح الطويلة (نص بس، من غير أزرار/خانات/ids) → سطرين + «المزيد». class بس — مفيش تغيير في المحتوى */
+  function markHelp(p){
+    try{
+      Array.prototype.forEach.call(p.querySelectorAll(':scope > p, :scope > div, :scope > small, :scope > div > p, :scope > div > small'), function(el){
+        if(el.classList.contains('sah-help') || el.id || el.dataset.sahNoHelp) return;
+        if(el.querySelector('button,input,select,textarea,a,table,details,img,[id],[data-act],div')) return;
+        if(String(el.textContent || '').trim().length < 140) return;
+        el.classList.add('sah-help');
+      });
+    }catch(e){}
   }
   function top(){ var a = admin(); try{ if(a) a.scrollTop = 0; }catch(e){} }
   function push(){ depth++; try{ history.pushState({ sah: depth }, ''); }catch(e){} }
@@ -141,8 +155,16 @@
     /* 🎨 الشكل الجديد (فاتح + أخضر) — جوه لوحة التحكم بس، شاشة الموظفين زي ما هي */
     '#admin.sah-on{--bg:#F4F2EE;--panel:#FFFFFF;--panel2:#F1EEE8;--ink:#1B1F24;--sub:#5E6670;--line:#DDD9D1;--gold:#0E6655;--gold-dim:#9CC7BC;--good:#0E6655;--bad:#B3261E;background:#F4F2EE;color:#1B1F24}',
     '#admin.sah-on .admin-top{background:#F4F2EE;backdrop-filter:none;border-bottom:1px solid #DDD9D1}',
-    /* محتوى كل قسم لسه بألوانه الغامقة الأصلية (متجرّبة ومقروءة) — هيتحوّل للفاتح قسم قسم بعد تجربته على بيانات حقيقية */
-    '#admin.sah-on > .panel{--bg:#12141a;--panel:#1b1e27;--panel2:#232733;--ink:#eef0f4;--sub:#8b90a0;--line:#2b2f3b;--gold:#f2c14e;--gold-dim:#8a6f2c;--good:#2fa36b;--bad:#e5484d;background:#1b1e27;color:#eef0f4;border:0;box-shadow:none;border-radius:20px}',
+    /* v2: محتوى كل بند بقى فاتح زي باقي الشاشة. الألوان الفاتحة اللي كانت مكتوبة للخلفية الغامقة بتتحوّل لدرجة غامقة مقروءة.
+       اتراجعت بفحص تباين آلي على كل بانل ببيانات (tests/test-sales-admin-light-v2.js). */
+    '#admin.sah-on > .panel{--bg:#F4F2EE;--panel:#FFFFFF;--panel2:#F1EEE8;--ink:#1B1F24;--sub:#5E6670;--line:#DDD9D1;--gold:#0E6655;--gold-dim:#9CC7BC;--good:#0E7A4B;--bad:#B3261E;background:#FFFFFF;color:#1B1F24;border:1px solid #E7E3DB;box-shadow:none;border-radius:20px}',
+    '#admin.sah-on > .panel .add-form button,#admin.sah-on > .panel [style*="background:var(--gold)"],#admin.sah-on > .panel [style*="background: var(--gold)"]{color:#FFFFFF!important}',
+    '#admin.sah-on > .panel [style*="color:#5ec88a"],#admin.sah-on > .panel [style*="color: #5ec88a"],#admin.sah-on > .panel [style*="color:#49db7e"],#admin.sah-on > .panel [style*="color: #49db7e"],#admin.sah-on > .panel [style*="color:#3fb950"],#admin.sah-on > .panel [style*="color: #3fb950"],#admin.sah-on > .panel [style*="color:#35d26f"],#admin.sah-on > .panel [style*="color: #35d26f"],#admin.sah-on > .panel [style*="color:#7de0a7"],#admin.sah-on > .panel [style*="color: #7de0a7"],#admin.sah-on > .panel [style*="color:#22c55e"],#admin.sah-on > .panel [style*="color: #22c55e"]{color:#0E7A4B!important}',
+    '#admin.sah-on > .panel [style*="color:#fbbf24"],#admin.sah-on > .panel [style*="color: #fbbf24"],#admin.sah-on > .panel [style*="color:#f5c451"],#admin.sah-on > .panel [style*="color: #f5c451"],#admin.sah-on > .panel [style*="color:#f2cf69"],#admin.sah-on > .panel [style*="color: #f2cf69"],#admin.sah-on > .panel [style*="color:#facc15"],#admin.sah-on > .panel [style*="color: #facc15"],#admin.sah-on > .panel [style*="color:#e0a020"],#admin.sah-on > .panel [style*="color: #e0a020"],#admin.sah-on > .panel [style*="color:#f59e0b"],#admin.sah-on > .panel [style*="color: #f59e0b"],#admin.sah-on > .panel [style*="color:#f2a93c"],#admin.sah-on > .panel [style*="color: #f2a93c"],#admin.sah-on > .panel [style*="color:#f2c14e"],#admin.sah-on > .panel [style*="color: #f2c14e"]{color:#8A5A00!important}',
+    '#admin.sah-on > .panel [style*="color:#ff9a9d"],#admin.sah-on > .panel [style*="color: #ff9a9d"],#admin.sah-on > .panel [style*="color:#ff9a9f"],#admin.sah-on > .panel [style*="color: #ff9a9f"],#admin.sah-on > .panel [style*="color:#ff6b72"],#admin.sah-on > .panel [style*="color: #ff6b72"],#admin.sah-on > .panel [style*="color:#ff5b63"],#admin.sah-on > .panel [style*="color: #ff5b63"],#admin.sah-on > .panel [style*="color:#e0796b"],#admin.sah-on > .panel [style*="color: #e0796b"],#admin.sah-on > .panel [style*="color:#ef4444"],#admin.sah-on > .panel [style*="color: #ef4444"],#admin.sah-on > .panel [style*="color:#ffb4a6"],#admin.sah-on > .panel [style*="color: #ffb4a6"],#admin.sah-on > .panel [style*="color:#ff9b8d"],#admin.sah-on > .panel [style*="color: #ff9b8d"],#admin.sah-on > .panel [style*="color:#ff858b"],#admin.sah-on > .panel [style*="color: #ff858b"],#admin.sah-on > .panel [style*="color:#f0b0a0"],#admin.sah-on > .panel [style*="color: #f0b0a0"]{color:#B3261E!important}',
+    '#admin.sah-on > .panel [style*="color:#f5f5f7"],#admin.sah-on > .panel [style*="color: #f5f5f7"],#admin.sah-on > .panel [style*="color:#c9cbd6"],#admin.sah-on > .panel [style*="color: #c9cbd6"],#admin.sah-on > .panel [style*="color:#aaaab4"],#admin.sah-on > .panel [style*="color: #aaaab4"],#admin.sah-on > .panel [style*="color:#aaa"],#admin.sah-on > .panel [style*="color: #aaa"],#admin.sah-on > .panel [style*="color:#9aa"],#admin.sah-on > .panel [style*="color: #9aa"]{color:#5E6670!important}',
+    '#admin.sah-on > .panel [style*="linear-gradient(180deg,var(--gold)"]{background:#0E6655!important;color:#FFFFFF!important}',
+    '#admin.sah-on > .panel #salaryBranchControl .pbc-lines b{color:#1B1F24}','#admin.sah-on > .panel .pbc-due{color:#0E7A4B}','#admin.sah-on > .panel .danger-soft{color:#B3261E}',
     '#admin.sah-on .sales-admin-shell,#admin.sah-on #salesAdminSectionLabel,#admin.sah-on #salesAdminEmpty,#admin.sah-on #salesAdminUx{display:none!important}',
     '#admin.sah-on .admin-top select{background:#FFFFFF;color:#1B1F24;border-color:#DDD9D1}',
     '#sahHost{margin:0 0 12px;display:flex;flex-direction:column;gap:12px;font-family:inherit}',
@@ -164,11 +186,19 @@
     '.sah-bar{display:flex;align-items:center;gap:12px}',
     '.sah-back{width:44px;height:44px;flex:0 0 44px;border-radius:22px;border:1px solid #DDD9D1;background:#FFFFFF;color:#1B1F24;display:flex;align-items:center;justify-content:center;cursor:pointer}',
     '.sah-bar-t{display:flex;flex-direction:column;min-width:0}.sah-bar-t b{font-size:20px;font-weight:800}.sah-bar-t small{font-size:12px;color:#5E6670}',
+    '#admin.sah-on > .panel .chev{display:none}',
+    /* العنوان ظاهر فوق في شريط الرجوع — مش محتاج يتكرر جوه البانل */
+    '#admin.sah-on > .panel > h3:first-child{display:none}',
+    /* «كلام كتير»: الشرح الطويل بيبان سطرين، واضغط عليه يتفتح */
+    '.sah-help{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer;position:relative}',
+    '.sah-help.open{display:block}',
+    '.sah-help:not(.open)::after{content:"المزيد";position:absolute;left:0;bottom:0;padding:0 0 0 2px;background:#FFFFFF;color:#0E6655;font-weight:800;box-shadow:8px 0 8px 8px #FFFFFF}',
     '.sah-empty{padding:18px 0;text-align:center;color:#5E6670;font-size:14px}'
   ].join('\n');
   function ensureStyle(){ if(document.getElementById('sahStyle')) return; var st = document.createElement('style'); st.id = 'sahStyle'; st.textContent = CSS; document.head.appendChild(st); }
 
   function onClick(e){
+    var hp = e.target && e.target.closest ? e.target.closest('.sah-help') : null; if(hp){ hp.classList.toggle('open'); return; }
     var t = e.target && e.target.closest ? e.target.closest('[data-sah-panel],[data-sah-group],[data-sah-back]') : null; if(!t) return;
     if(t.dataset.sahBack){ if(depth > 0){ depth--; try{ history.back(); return; }catch(err){} } up(); return; }
     if(t.dataset.sahGroup){ openGroup(t.dataset.sahGroup); return; }
@@ -178,7 +208,10 @@
 
   function init(){
     var a = admin(); if(!a || a.dataset.sahReady === '1') return; a.dataset.sahReady = '1';
-    ensureStyle(); host(); try{ var _h2 = a.querySelector('.admin-top h2'); if(_h2) _h2.textContent = 'لوحة التحكم'; }catch(e){}
+    ensureStyle(); host();
+    /* الضغط على عنوان البانل كان بيطويه — في الشكل الجديد مفيش طيّ (الرجوع بالزرار) */
+    a.addEventListener('click', function(e){ var t = e.target; if(!t || !t.closest) return; var pn = t.closest('#admin > .panel'); if(!pn || !pn.firstElementChild || !pn.firstElementChild.contains(t)) return; if(t.closest('button,a,input,select,textarea,label,[data-act]')) return; e.stopPropagation(); }, true);
+    try{ var _h2 = a.querySelector('.admin-top h2'); if(_h2) _h2.textContent = 'لوحة التحكم'; }catch(e){}
     a.addEventListener('click', onClick); a.addEventListener('input', onInput);
     /* الصلاحيات اتطبقت/اتغيرت (بعد الدخول) → القوايم تتحدّث */
     var _sync = window.syncSalesAdminRoleNav; window.syncSalesAdminRoleNav = function(){ var r; try{ r = _sync && _sync.apply(this, arguments); }catch(e){} if(view.type !== 'panel') render(); else apply(); return r; };
