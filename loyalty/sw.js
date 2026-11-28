@@ -1,4 +1,4 @@
-const CACHE_NAME = 'loyalty-shell-v781';
+const CACHE_NAME = 'loyalty-shell-v782';
 
 // ============ استقبال إشعارات Push (حتى والتطبيق مقفول) ============
 self.addEventListener('push', (event) => {

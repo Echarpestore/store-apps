@@ -75,12 +75,12 @@ assert(/addItem\(V\.items, made\.item, V\.d\.barcode\)/.test(SAL), 'الإضاف
 assert(/pv\.addEventListener\('timeupdate'/.test(SAL) && /V\.pos = pv\.currentTime/.test(SAL) && /pv\.currentTime = Math\.min\(seekTo/.test(SAL), 'مكان الفيديو بيتحفظ وبيرجع بعد أي تحديث للشاشة');
 assert(/colors: VS\(\) \? VS\(\)\.cleanColors\(d\.colors\) : \[\], items: \(V\.items \|\| \[\]\)\.slice\(0,/.test(SAL), 'النشر بيكتب colors و items على مستند الفيديو');
 assert(/V\.d = \{ barcode:'', title:'', qty:1, sell:true, colors:'' \}; V\.product = null; V\.items = \[\];/.test(SAL), 'بعد النشر الفورم بيتصفّر (منتجات فيديو ما تتسرّبش للي بعده) (سلبي)');
-assert(/V\.dur = 0; V\.items = \[\]; V\.pos = 0; camOn\(\)/.test(SAL), '«صوّري تاني» بيمسح اللحظات القديمة (سلبي)');
+assert(/V\.dur = 0; V\.items = \[\]; V\.pos = 0; (V\.trim = null; V\.mute = false; )?camOn\(\)/.test(SAL), '«صوّري تاني» بيمسح اللحظات القديمة (سلبي)');
 
 /* ---------- ٧) التطبيقين: التحميل + ردود سريعة في الشات ---------- */
 ['loyalty/index.html', 'glow/index.html'].forEach(f => {
   const h = read(f);
-  assert(h.indexOf('pos/video-shop-core.js?v=') > 0 && h.indexOf('pos/video-shop-core.js?v=') < h.indexOf('pos/stories-app.js?v=7'), f + ': منطق الفيديو قبل العارض (v7)');
+  assert(h.indexOf('pos/video-shop-core.js?v=') > 0 && h.indexOf('pos/video-shop-core.js?v=') < h.search(/pos\/stories-app\.js\?v=([7-9]|\d\d)/), f + ': منطق الفيديو قبل العارض (v7+)');
   assert((h.match(/onclick="chatQuick\(this\)"/g) || []).length === 5 && /id="chQuick"/.test(h), f + ': ٥ ردود سريعة فوق خانة الكتابة');
   const a = h.indexOf('function chatQuick(btn){'), src = h.slice(a, h.indexOf('window.chatQuick = chatQuick;', a));
   assert(a > 0, f + ': chatQuick موجودة');

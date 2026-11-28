@@ -1,5 +1,5 @@
 /* ============================================================
-   📸 stories-app.js — v3 — الستوري و«مختارة ليكي» و🎬 الفيديوهات في تطبيق العميلات
+   📸 stories-app.js — v4 — الستوري و«مختارة ليكي» و🎬 الفيديوهات في تطبيق العميلات
    ------------------------------------------------------------
    · مقفول لحد ما المالك يفتحه من Office 2 (pos_test_settings/stories_cfg → live_<براند>).
    · الستوري = اللي المالك وافق عليها النهارده · «مختارة ليكي» = اللي علّم عليها «تظهر في الرئيسية».
@@ -170,16 +170,24 @@ function rvPlay(i){
   box.querySelectorAll('.rv-sl').forEach(function(sl){
     var k = Number(sl.dataset.i), vd = sl.querySelector('video');
     if(Math.abs(k - i) <= 1 && !vd.getAttribute('src')){ vd.src = vd.dataset.src; vd.preload = 'auto'; }   // الحالي واللي جنبه بس
+    /* ✂️ المونتاج: المقطع اللي الموظفة قصّته بس (بيلف جوّاه) · «من غير صوت» بيفضل صامت */
+    var vv = S.videos[k], tr = (VSC() && vv) ? VSC().trimOf(vv) : null;
+    if(tr && !vd._trim){
+      vd._trim = tr;
+      vd.addEventListener('loadedmetadata', function(){ try{ vd.currentTime = tr.a; }catch(e){} });
+      vd.addEventListener('timeupdate', function(){ var to = VSC() ? VSC().clampTime(vd.currentTime, tr) : null; if(to !== null){ try{ vd.currentTime = to; }catch(e){} } });
+    }
     if(k === i){
-      vd.muted = RV.muted; sl.classList.remove('paused');
+      vd.muted = RV.muted || (vv && vv.muted === true); sl.classList.remove('paused');
+      if(tr && (vd.currentTime < tr.a || vd.currentTime >= tr.b)){ try{ vd.currentTime = tr.a; }catch(e){} }
       var pr = vd.play(); if(pr && pr.catch) pr.catch(function(){ vd.muted = true; RV.muted = true; rvMuteIcon(); vd.play().catch(function(){ sl.classList.add('paused'); }); });
       markSeen(S.videos[k] && S.videos[k].id);
     }else if(!vd.paused){ vd.pause(); }
   });
   rvMuteIcon();
 }
-function rvMuteIcon(){ var b = document.getElementById('rvMute'); if(b) b.textContent = RV.muted ? '🔇' : '🔊'; }
-function muteVideo(){ RV.muted = !RV.muted; var vd = document.querySelector('#rvScroll .rv-sl[data-i="' + RV.i + '"] video'); if(vd){ vd.muted = RV.muted; if(vd.paused) vd.play().catch(function(){}); } rvMuteIcon(); }
+function rvMuteIcon(){ var b = document.getElementById('rvMute'), cur = S.videos[RV.i], silent = !!(cur && cur.muted === true); if(b){ b.textContent = (RV.muted || silent) ? '🔇' : '🔊'; b.style.opacity = silent ? '.45' : ''; } }
+function muteVideo(){ RV.muted = !RV.muted; var vd = document.querySelector('#rvScroll .rv-sl[data-i="' + RV.i + '"] video'); if(vd){ var cur = S.videos[RV.i]; vd.muted = RV.muted || !!(cur && cur.muted === true); if(vd.paused) vd.play().catch(function(){}); } rvMuteIcon(); }
 function closeVideo(){
   var w = document.getElementById('rvWrap'); if(!w) return;
   try{ voClose(); }catch(e){}

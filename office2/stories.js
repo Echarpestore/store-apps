@@ -113,7 +113,7 @@ function render(){
     + '<div class="hint" style="margin:0 0 8px">الموظفات بينشروا على طول من Sales (من غير موافقة) — شوف وشيل اللي مش عاجبك</div>'
     + (vids.length ? vids.map(function(v){
         var left = Number(v.qtyLeft) || 0, sold = (Number(v.qty) || 0) - left - (Number(v.qtyReserved) || 0);
-        return '<div class="stMini" style="align-items:flex-start"><video src="' + esc(v.videoUrl) + '" poster="' + esc(v.thumb || '') + '" preload="none" controls playsinline style="width:96px;height:170px;border-radius:12px;object-fit:cover;background:#000"></video>'
+        return '<div class="stMini" style="align-items:flex-start"><video src="' + esc(v.videoUrl) + ((v.trim && Number(v.trim.b) > Number(v.trim.a)) ? '#t=' + Number(v.trim.a) + ',' + Number(v.trim.b) : '') + '" ' + (v.muted === true ? 'muted ' : '') + 'poster="' + esc(v.thumb || '') + '" preload="none" controls playsinline style="width:96px;height:170px;border-radius:12px;object-fit:cover;background:#000"></video>'
           + '<div class="n"><b>' + esc(v.title || v.productName) + '</b>' + esc(v.employeeName || '') + ' · ' + esc(short(v.branch)) + ' · ' + ago(v.createdAt) + '<br>'
           + (v.online ? '<span class="pill ' + (left > 0 ? 'p-good">' + left + ' متاحة' : 'p-bad">خلصت') + '</span>' + (v.qtyReserved ? ' <span class="pill p-acc">' + v.qtyReserved + ' محجوزة</span>' : '') + (sold > 0 ? ' <span class="pill p-good">اتباع ' + sold + '</span>' : '') : '<span class="pill">من غير بيع</span>')
           + '<div style="margin-top:8px"><button class="btn r" onclick="O2Stories.unhome(\'' + v.id + '\')">شيله من التطبيق</button></div></div></div>';

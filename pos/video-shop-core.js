@@ -1,5 +1,5 @@
 /* ============================================================
-   🎬🛍️ video-shop-core.js — v1 — البيع من الفيديو: منتجات بلحظاتها وألوانها + طلب من الشات
+   🎬🛍️ video-shop-core.js — v2 — البيع من الفيديو: منتجات بلحظاتها وألوانها + طلب من الشات
    ------------------------------------------------------------
    طلب المالك (28-11-2026): الموظفة تصوّر فيديو وتحدد كل لحظة فيها منتج، تكتب كوده وألوانه،
    والعميلة تطلب من الشات والموظفات يأكدوا.
@@ -88,7 +88,50 @@
     return { text: lines.join("\n") };
   }
 
+  /* ✂️ المونتاج (v2) — قص من غير إعادة ترميز: الفيديو بيترفع كامل ومعاه {a,b} بالثواني، والمشغّل بيعرض المقطع ده بس.
+     · trim = null يعني الفيديو كله · المقطع لازم بين MIN_CLIP و MAX_CLIP ثانية.
+     · muted:true = من غير صوت الفيديو الأصلي. */
+  var MIN_CLIP = 5, MAX_CLIP = 60, MAX_SOURCE = 180;
+  function r1(x) { return Math.round((Number(x) || 0) * 10) / 10; }
+  /* القيم اللي الموظفة اختارتها → مقطع سليم جوّه الفيديو (a<b، جوّه المدة) */
+  function normTrim(a, b, dur) {
+    dur = Math.max(0, Number(dur) || 0);
+    a = Math.max(0, r1(a)); b = r1(b);
+    if (!(b > 0) || (dur > 0 && b > dur)) b = r1(dur);
+    if (dur > 0 && a > dur) a = 0;
+    if (b <= a) { a = 0; }
+    return { a: a, b: b, len: r1(b - a) };
+  }
+  /* المقطع الافتراضي لفيديو جديد: من الأول ولحد دقيقة بالكتير */
+  function defaultTrim(dur) { dur = Math.max(0, Number(dur) || 0); return normTrim(0, Math.min(dur, MAX_CLIP), dur); }
+  function trimError(t, dur) {
+    if (!t) return "";
+    if (dur > 0 && t.len < Math.min(MIN_CLIP, dur)) return "المقطع قصير — " + MIN_CLIP + " ثواني على الأقل";
+    if (t.len > MAX_CLIP + 0.5) return "المقطع أطول من دقيقة — قصّري من البداية أو النهاية";
+    return "";
+  }
+  /* اللي بيتحفظ على المستند: null لو المقطع هو الفيديو كله (مفيش داعي نكتب حاجة) */
+  function trimToSave(t, dur) {
+    if (!t) return null; dur = Number(dur) || 0;
+    if (t.a <= 0.05 && (dur <= 0 || t.b >= dur - 0.15)) return null;
+    return { a: t.a, b: t.b };
+  }
+  /* اللي المشغّل بيقراه من المستند — أي حاجة بايظة = الفيديو كله */
+  function trimOf(v) {
+    var t = v && v.trim; if (!t || typeof t !== "object") return null;
+    var a = Number(t.a), b = Number(t.b);
+    if (!isFinite(a) || !isFinite(b) || a < 0 || !(b > a) || b - a < 1) return null;
+    return { a: r1(a), b: r1(b) };
+  }
+  /* المشغّل: الوقت الحالي → لازم نرجّع لأول المقطع؟ (برّه المقطع أو وصل آخره) */
+  function clampTime(time, trim) {
+    if (!trim) return null; var t = Number(time) || 0;
+    return (t < trim.a - 0.3 || t >= trim.b) ? trim.a : null;
+  }
+  function inTrim(t, trim) { return !trim || (Number(t) >= trim.a - 0.01 && Number(t) <= trim.b + 0.01); }
+
   var API = { MAX_ITEMS: MAX_ITEMS, MAX_COLORS: MAX_COLORS, MAX_QTY: MAX_QTY, WAYS: WAYS, cleanColors: cleanColors, fmtTime: fmtTime,
+    MIN_CLIP: MIN_CLIP, MAX_CLIP: MAX_CLIP, MAX_SOURCE: MAX_SOURCE, normTrim: normTrim, defaultTrim: defaultTrim, trimError: trimError, trimToSave: trimToSave, trimOf: trimOf, clampTime: clampTime, inTrim: inTrim,
     makeItem: makeItem, addItem: addItem, itemsOf: itemsOf, isShoppable: isShoppable, activeIndex: activeIndex, orderText: orderText };
   root.VideoShop = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
