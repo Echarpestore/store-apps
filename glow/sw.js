@@ -1,4 +1,4 @@
-const CACHE_NAME = 'glow-loyalty-v95';
+const CACHE_NAME = 'glow-loyalty-v96';
 
 // ============ استقبال إشعارات Push (حتى والتطبيق مقفول) ============
 self.addEventListener('push', (event) => {

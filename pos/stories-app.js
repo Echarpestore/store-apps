@@ -1,5 +1,5 @@
 /* ============================================================
-   📸 stories-app.js — v2 — الستوري و«مختارة ليكي» و🎬 الفيديوهات في تطبيق العميلات
+   📸 stories-app.js — v3 — الستوري و«مختارة ليكي» و🎬 الفيديوهات في تطبيق العميلات
    ------------------------------------------------------------
    · مقفول لحد ما المالك يفتحه من Office 2 (pos_test_settings/stories_cfg → live_<براند>).
    · الستوري = اللي المالك وافق عليها النهارده · «مختارة ليكي» = اللي علّم عليها «تظهر في الرئيسية».
@@ -97,7 +97,21 @@ function rvCss(){
     + '.rv-how{font-size:12px;opacity:.88;text-align:center;line-height:1.7}'
     + '.rv-top{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));inset-inline:12px;display:flex;justify-content:space-between;align-items:center;z-index:3;pointer-events:none}'
     + '.rv-top button{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.35);color:#fff;font-size:19px;cursor:pointer}'
-    + '.rv-left{font-size:12px;font-weight:800;background:rgba(255,255,255,.92);color:#1F161A;border-radius:12px;padding:4px 10px;align-self:flex-start}';
+    + '.rv-left{font-size:12px;font-weight:800;background:rgba(255,255,255,.92);color:#1F161A;border-radius:12px;padding:4px 10px;align-self:flex-start}'
+    /* 🎯 منتجات الفيديو بلحظاتها + ورقة الطلب من الشات (video-shop-core) */
+    + '.rv-sl.shop .rv-cp{bottom:calc(196px + env(safe-area-inset-bottom,0px))}.rv-sl.shop .rv-cp h3{font-size:19px}.rv-sl.shop .rv-cp p{display:none}'
+    + '.rv-items{position:absolute;inset-inline:0;bottom:calc(96px + env(safe-area-inset-bottom,0px));display:flex;gap:9px;overflow-x:auto;padding:4px 20px;scrollbar-width:none;scroll-snap-type:x proximity}.rv-items::-webkit-scrollbar{display:none}'
+    + '.rv-chip{flex:0 0 auto;max-width:72%;scroll-snap-align:center;text-align:start;border:1px solid rgba(255,255,255,.35);background:rgba(20,16,18,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;border-radius:16px;padding:9px 13px;font:inherit;cursor:pointer;transition:background .25s,color .25s,transform .25s}'
+    + '.rv-chip b{display:block;font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rv-chip small{display:block;font-size:11.5px;opacity:.85;margin-top:2px;white-space:nowrap}'
+    + '.rv-chip.on{background:#fff;color:#1F161A;border-color:#fff;transform:translateY(-3px)}'
+    + '#voSheet{position:absolute;inset:0;z-index:5;display:none;align-items:flex-end;background:rgba(0,0,0,.45)}#voSheet.on{display:flex}'
+    + '.vo-box{width:100%;max-height:86%;overflow-y:auto;background:#fff;color:#1F161A;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));animation:voUp .25s ease}@keyframes voUp{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}'
+    + '.vo-h{display:flex;align-items:flex-start;gap:10px;margin-bottom:4px}.vo-h b{flex:1;font-size:18px;font-weight:900;line-height:1.35}.vo-h button{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#f1edee;font-size:15px;cursor:pointer}'
+    + '.vo-pr{font-size:14px;font-weight:700;color:#7a6d72;margin-bottom:6px}.vo-l{font-size:13px;font-weight:800;margin:14px 0 8px}'
+    + '.vo-opts{display:flex;flex-wrap:wrap;gap:8px}.vo-o{border:1.5px solid #e6dfe1;background:#fff;color:inherit;border-radius:14px;padding:11px 15px;font:700 14.5px inherit;cursor:pointer}.vo-o.on{background:#1F161A;color:#fff;border-color:#1F161A}'
+    + '.vo-q{display:flex;align-items:center;gap:14px}.vo-q button{width:44px;height:44px;border-radius:50%;border:1.5px solid #e6dfe1;background:#fff;font-size:20px;cursor:pointer}.vo-q b{min-width:28px;text-align:center;font-size:19px}'
+    + '.vo-go{display:block;width:100%;margin-top:18px;height:56px;border-radius:28px;border:0;background:#1F161A;color:#fff;font:800 16px inherit;cursor:pointer}.vo-go[disabled]{opacity:.35;cursor:default}'
+    + '.vo-n{font-size:12px;color:#7a6d72;text-align:center;line-height:1.7;margin-top:10px}';
   document.head.appendChild(c);
 }
 var RV = { i:0, muted:false, io:null };
@@ -109,15 +123,26 @@ function rvEnsure(){
   document.body.appendChild(w);
   return w;
 }
+/* 🎯 منتجات الفيديو (الأساسي + اللي الموظفة حددت لحظاتهم) — بتظهر شرايط فوق الزرار، والشريط بتاع اللحظة الحالية بينوّر */
+function VSC(){ return window.VideoShop || null; }
+function rvItems(v){ var vs = VSC(); return (vs && vs.isShoppable(v) && typeof window.openChat === 'function') ? vs.itemsOf(v) : []; }
+function rvChips(v, i){
+  var list = rvItems(v); if(!list.length) return '';
+  return '<div class="rv-items" data-i="' + i + '">' + list.map(function(it, k){
+    return '<button class="rv-chip' + (k === 0 ? ' on' : '') + '" type="button" data-k="' + k + '" onclick="StoriesApp.pickVideoItem(' + i + ',' + k + ')"><b>' + esc(it.name) + '</b><small>' + (it.price ? esc(it.price) + ' ج.م' : 'اسألي على السعر') + (it.colors.length ? ' · ' + it.colors.length + ' ألوان' : '') + ' · اطلبيها ‹</small></button>';
+  }).join('') + '</div>';
+}
 function rvSlide(v, i){
   var piece = v.online === true, left = Number(v.qtyLeft) || 0, btn, how = '';
   if(piece && left > 0){ btn = '<button class="rv-buy" onclick="StoriesApp.buyVideo(' + i + ')">🛒 اشتريها' + (v.price ? ' · ' + esc(v.price) + ' ج.م' : '') + '</button>'; how = '<div class="rv-how">دوسي «اشتريها» ← اختاري استلام من الفرع أو توصيل للبيت ← أكّدي الطلب · الدفع وانتي بتستلمي</div>'; }
   else if(piece) btn = '<button class="rv-buy" disabled>اتباعت 💔</button>';
   else btn = typeof window.openChat === 'function' ? '<button class="rv-buy chat" onclick="StoriesApp.askVideo(' + i + ')">💬 اسألي عليها في الشات</button>' : '';
-  return '<section class="rv-sl" data-i="' + i + '"><video playsinline loop preload="none"' + (v.thumb ? ' poster="' + v.thumb + '"' : '') + ' data-src="' + esc(v.videoUrl) + '"></video>'
+  var chips = rvChips(v, i);
+  if(chips){ btn = '<button class="rv-buy" onclick="StoriesApp.pickVideoItem(' + i + ',-1)">💬 اطلبي من الشات</button>'; how = ''; }
+  return '<section class="rv-sl' + (chips ? ' shop' : '') + '" data-i="' + i + '"><video playsinline loop preload="none"' + (v.thumb ? ' poster="' + v.thumb + '"' : '') + ' data-src="' + esc(v.videoUrl) + '"></video>'
     + '<div class="rv-sh"></div><div class="rv-pz">▶</div>'
     + '<div class="rv-cp">' + (piece && left > 0 ? '<span class="rv-left">' + (left === 1 ? 'آخر قطعة 🔥' : 'فاضل ' + left) + '</span>' : '') + '<h3>' + esc(v.title || v.productName) + '</h3>' + (v.price ? '<p>' + esc(v.price) + ' ج.م</p>' : '') + '</div>'
-    + '<div class="rv-acts">' + btn + how + '</div></section>';
+    + chips + '<div class="rv-acts">' + btn + how + '</div></section>';
 }
 function openVideo(i){
   var w = rvEnsure(), box = document.getElementById('rvScroll');
@@ -126,6 +151,13 @@ function openVideo(i){
   try{ document.body.style.overflow = 'hidden'; }catch(e){}
   box.querySelectorAll('.rv-sl').forEach(function(sl){
     sl.onclick = function(e){ if(e.target.closest('button')) return; var vd = sl.querySelector('video'); if(vd.paused){ vd.play().catch(function(){}); sl.classList.remove('paused'); } else { vd.pause(); sl.classList.add('paused'); } };
+  });
+  box.querySelectorAll('.rv-sl.shop').forEach(function(sl){
+    var vd = sl.querySelector('video'), k0 = Number(sl.dataset.i), list = rvItems(S.videos[k0]), cur = 0;
+    vd.addEventListener('timeupdate', function(){
+      var vs = VSC(); if(!vs) return; var a = vs.activeIndex(list, vd.currentTime); if(a === cur) return; cur = a;
+      sl.querySelectorAll('.rv-chip').forEach(function(c){ var on = Number(c.dataset.k) === a; c.classList.toggle('on', on); if(on) try{ c.scrollIntoView({ inline:'center', block:'nearest', behavior:'smooth' }); }catch(e){} });
+    });
   });
   if(RV.io) RV.io.disconnect();
   RV.io = 'IntersectionObserver' in window ? new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting && e.intersectionRatio > 0.6) rvPlay(Number(e.target.dataset.i)); }); }, { root: box, threshold: [0.6] }) : null;
@@ -150,9 +182,63 @@ function rvMuteIcon(){ var b = document.getElementById('rvMute'); if(b) b.textCo
 function muteVideo(){ RV.muted = !RV.muted; var vd = document.querySelector('#rvScroll .rv-sl[data-i="' + RV.i + '"] video'); if(vd){ vd.muted = RV.muted; if(vd.paused) vd.play().catch(function(){}); } rvMuteIcon(); }
 function closeVideo(){
   var w = document.getElementById('rvWrap'); if(!w) return;
+  try{ voClose(); }catch(e){}
   w.querySelectorAll('video').forEach(function(vd){ try{ vd.pause(); vd.removeAttribute('src'); vd.load(); }catch(e){} });
   if(RV.io){ RV.io.disconnect(); RV.io = null; }
   w.classList.remove('on'); try{ document.body.style.overflow = ''; }catch(e){}
+}
+/* 🛒 ورقة الطلب: لون ← عدد ← استلام/توصيل ← «ابعتي الطلب» → رسالة جاهزة في الشات والموظفات يأكدوا.
+   k = رقم المنتج · −1 = المنتج اللي على الشاشة دلوقتي. */
+var VO = { i:-1, k:0, sel:null };
+function pickVideoItem(i, k){
+  var v = S.videos[i], vs = VSC(); if(!v || !vs) return;
+  var list = rvItems(v); if(!list.length) return;
+  var sl = document.querySelector('#rvScroll .rv-sl[data-i="' + i + '"]'), vd = sl && sl.querySelector('video');
+  if(k < 0) k = vs.activeIndex(list, vd ? vd.currentTime : 0);
+  if(!list[k]) return;
+  if(vd){ try{ vd.pause(); sl.classList.add('paused'); }catch(e){} }
+  VO = { i: i, k: k, sel: { color: list[k].colors.length === 1 ? list[k].colors[0] : '', qty: 1, way: '' } };
+  voDraw();
+}
+function voDraw(){
+  var w = rvEnsure(), sh = document.getElementById('voSheet'), vs = VSC(), v = S.videos[VO.i]; if(!v || !vs) return;
+  var it = rvItems(v)[VO.k]; if(!it) return;
+  if(!sh){ sh = document.createElement('div'); sh.id = 'voSheet'; sh.onclick = function(e){ if(e.target === sh) voClose(); }; w.appendChild(sh); }
+  var s = VO.sel, ready = !vs.orderText(it, s, v.title).error;
+  sh.innerHTML = '<div class="vo-box" role="dialog" aria-label="اطلبي من الشات"><div class="vo-h"><b>' + esc(it.name) + '</b><button type="button" onclick="StoriesApp.voClose()" aria-label="إغلاق">✕</button></div>'
+    + (it.price ? '<div class="vo-pr">' + esc(it.price) + ' ج.م</div>' : '')
+    + (it.colors.length ? '<div class="vo-l">اللون</div><div class="vo-opts">' + it.colors.map(function(c, n){ return '<button type="button" class="vo-o' + (s.color === c ? ' on' : '') + '" onclick="StoriesApp.voSet(\'color\',' + n + ')">' + esc(c) + '</button>'; }).join('') + '</div>' : '')
+    + '<div class="vo-l">العدد</div><div class="vo-q"><button type="button" onclick="StoriesApp.voSet(\'qty\',-1)" aria-label="أقل">−</button><b>' + s.qty + '</b><button type="button" onclick="StoriesApp.voSet(\'qty\',1)" aria-label="أكتر">+</button></div>'
+    + '<div class="vo-l">هتستلميها إزاي؟</div><div class="vo-opts">' + vs.WAYS.map(function(x, n){ return '<button type="button" class="vo-o' + (s.way === x.id ? ' on' : '') + '" onclick="StoriesApp.voSet(\'way\',' + n + ')">' + esc(x.t) + '</button>'; }).join('') + '</div>'
+    + '<button type="button" class="vo-go" ' + (ready ? '' : 'disabled') + ' onclick="StoriesApp.voSend()">💬 ابعتي الطلب في الشات</button>'
+    + '<div class="vo-n">هنبعت طلبك للموظفة في الشات — هتتأكد إنها متاحة وترد عليكي · الدفع وانتي بتستلمي</div></div>';
+  sh.classList.add('on');
+}
+function voSet(what, n){
+  var vs = VSC(), v = S.videos[VO.i]; if(!v || !vs || !VO.sel) return; var it = rvItems(v)[VO.k]; if(!it) return;
+  if(what === 'color'){ if(it.colors[n] !== undefined) VO.sel.color = it.colors[n]; }
+  else if(what === 'qty') VO.sel.qty = Math.max(1, Math.min(vs.MAX_QTY, VO.sel.qty + (n > 0 ? 1 : -1)));
+  else if(what === 'way'){ if(vs.WAYS[n]) VO.sel.way = vs.WAYS[n].id; }
+  voDraw();
+}
+function voClose(){ var sh = document.getElementById('voSheet'); if(sh){ sh.classList.remove('on'); sh.innerHTML = ''; } }
+function voSend(){
+  var vs = VSC(), v = S.videos[VO.i]; if(!v || !vs) return; var it = rvItems(v)[VO.k];
+  var r = vs.orderText(it, VO.sel, v.title); if(r.error) return;
+  voClose(); closeVideo();
+  try{
+    window.openChat();
+    /* الشات بيحمّل المحادثة أول ما يفتح — بنستنى لحظة، نحط الرسالة وصورة الفيديو، ونبعت.
+       لو الإرسال ما اشتغلش لأي سبب الرسالة بتفضل مكتوبة والعميلة تدوس «إرسال». */
+    setTimeout(function(){
+      try{
+        var inp = document.getElementById('chInput'), t = document.getElementById('chImgTag'), pv = document.getElementById('chImgPrev');
+        if(v.thumb){ window.chatImgData = v.thumb; if(t) t.src = v.thumb; if(pv) pv.style.display = 'flex'; }
+        if(inp){ inp.value = r.text; try{ inp.dispatchEvent(new Event('input', { bubbles:true })); }catch(e){} }
+        if(typeof window.chatSend === 'function') window.chatSend();
+      }catch(e){}
+    }, 450);
+  }catch(e){}
 }
 function buyVideo(i){ var v = S.videos[i]; if(!v) return; closeVideo(); orderItem(v, v.thumb, 'القطعة اللي في الفيديو'); }
 function askVideo(i){ var v = S.videos[i]; if(!v) return; closeVideo(); askItem(v, v.thumb); }
@@ -272,5 +358,5 @@ function askItem(s, img){
 }
 function addCart(){ var s = S.list[S.idx]; if(!s || !s.barcode) return; close(); window.tryonAddToCart(s.barcode, S.imgs[s.id] || s.thumb, ''); }
 
-window.StoriesApp = { ask: ask, order: order, init: init, storiesHtml: storiesHtml, homeHtml: homeHtml, open: open, openHome: openHome, close: close, isOpen: isOpen, tryOn: tryOn, addCart: addCart, openVideo: openVideo, closeVideo: closeVideo, muteVideo: muteVideo, buyVideo: buyVideo, askVideo: askVideo, videosHtml: videosHtml, preview: function(){ return S.preview === true; } };
+window.StoriesApp = { ask: ask, order: order, init: init, storiesHtml: storiesHtml, homeHtml: homeHtml, open: open, openHome: openHome, close: close, isOpen: isOpen, tryOn: tryOn, addCart: addCart, openVideo: openVideo, closeVideo: closeVideo, muteVideo: muteVideo, buyVideo: buyVideo, askVideo: askVideo, pickVideoItem: pickVideoItem, voSet: voSet, voClose: voClose, voSend: voSend, voOpen: function(){ var sh = document.getElementById('voSheet'); return !!(sh && sh.classList.contains('on')); }, videosHtml: videosHtml, preview: function(){ return S.preview === true; } };
 })();
