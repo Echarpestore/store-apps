@@ -179,7 +179,9 @@
   var MAXS = 60, MAXMB = 25;
   var V = { stream:null, rec:null, chunks:[], blob:null, url:'', facing:'environment', t0:0, timer:null, thumb:'', dur:0, busy:false, prog:0,
             d:{ barcode:'', title:'', qty:1, sell:true }, product:null };
-  function vReset(){ camOff(); if(V.url) try{ URL.revokeObjectURL(V.url); }catch(e){} V.blob = null; V.url = ''; V.thumb = ''; V.dur = 0; V.prog = 0; V.d = { barcode:'', title:'', qty:1, sell:true }; V.product = null; }
+  V.items = []; V.add = { barcode:'', colors:'', product:null }; V.pos = 0;   // 🎯 منتجات تانية في الفيديو بلحظاتها (video-shop-core)
+  function VS(){ return window.VideoShop || null; }
+  function vReset(){ camOff(); if(V.url) try{ URL.revokeObjectURL(V.url); }catch(e){} V.blob = null; V.url = ''; V.thumb = ''; V.dur = 0; V.prog = 0; V.d = { barcode:'', title:'', qty:1, sell:true, colors:'' }; V.product = null; V.items = []; V.add = { barcode:'', colors:'', product:null }; V.pos = 0; }
   function pickMime(){
     if(!window.MediaRecorder) return null;
     var c = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -262,12 +264,42 @@
     };
     probe.onerror = function(){ URL.revokeObjectURL(u); toast('الفيديو مش بيفتح — جرّبي تاني', true); };
   }
-  function vKeep(){ if(!$('vdBc')) return; V.d.barcode = $('vdBc').value.trim(); V.d.title = $('vdTitle').value.trim(); V.d.sell = $('vdSell').checked; }
+  function vKeep(){ if(!$('vdBc')) return; V.d.barcode = $('vdBc').value.trim(); V.d.title = $('vdTitle').value.trim(); V.d.sell = $('vdSell').checked;
+    if($('vdColors')) V.d.colors = $('vdColors').value; if($('vdXBc')) V.add.barcode = $('vdXBc').value.trim(); if($('vdXColors')) V.add.colors = $('vdXColors').value;
+    var pv = $('vdPrev'); if(pv && isFinite(pv.currentTime)) V.pos = pv.currentTime; }
   function vFind(){
     var bc = V.d.barcode; if(!bc){ V.product = null; renderVideo(); return; }
     api().findByBarcode(bc).then(function(rows){ V.product = rows && rows.length ? rows[0] : false;
       if(V.product && !V.d.title) V.d.title = String(V.product.name || '').slice(0, 40);
       renderVideo(); }).catch(function(){ V.product = false; renderVideo(); });
+  }
+  /* 🎯 منتجات تانية في نفس الفيديو: الموظفة توقف الفيديو على اللحظة، تكتب الكود والألوان، وتضيف. */
+  function vxFind(){
+    var bc = V.add.barcode; if(!bc){ V.add.product = null; renderVideo(); return; }
+    api().findByBarcode(bc).then(function(rows){ V.add.product = rows && rows.length ? rows[0] : false; renderVideo(); }).catch(function(){ V.add.product = false; renderVideo(); });
+  }
+  function vxAdd(){
+    var vs = VS(); if(!vs) return;
+    var made = vs.makeItem({ barcode: V.add.barcode, colors: V.add.colors, t: V.pos }, V.add.product || null, V.dur);
+    if(made.error){ toast(made.error, true); return; }
+    var r = vs.addItem(V.items, made.item, V.d.barcode);
+    if(r.error){ toast(r.error, true); return; }
+    V.items = r.list; V.add = { barcode:'', colors:'', product:null }; toast('اتضاف عند ' + vs.fmtTime(made.item.t) + ' ✅'); renderVideo();
+  }
+  function vxHtml(){
+    var vs = VS(); if(!vs || !V.url) return '';
+    var a = V.add, found = a.product === null ? '' : (a.product ? '<div class="stProd">✅ ' + esc(a.product.name || '') + (a.product.price ? ' · ' + esc(a.product.price) + ' ج.م' : '') + '</div>' : '<div class="stProd bad">الكود ده مش في المخزون — اتأكدي منه</div>');
+    var list = V.items.map(function(it, i){
+      return '<div class="stProd" style="display:flex;align-items:center;gap:8px"><button class="stBtn" type="button" data-vxgo="' + i + '" style="padding:6px 10px">⏱ ' + vs.fmtTime(it.t) + '</button><span style="flex:1;min-width:0"><b>' + esc(it.name) + '</b>' + (it.price ? ' · ' + esc(it.price) + ' ج.م' : '')
+        + (it.colors.length ? '<br><span style="color:var(--sub,#8b90a0)">الألوان: ' + esc(it.colors.join('، ')) + '</span>' : '') + '</span><button class="stBtn" type="button" data-vxdel="' + i + '" style="padding:6px 10px" aria-label="شيلي">✕</button></div>';
+    }).join('');
+    return '<div class="stLbl" style="margin-top:6px">🎯 منتجات تانية في نفس الفيديو (اختياري)</div>'
+      + '<div class="stTips" style="margin-top:-4px">وقّفي الفيديو على اللحظة اللي المنتج بيظهر فيها ← اكتبي كوده وألوانه ← «ضيفي عند اللحظة دي». العميلة هتشوف المنتج وهو بيظهر وتطلبه من الشات.</div>'
+      + list
+      + (V.items.length >= vs.MAX_ITEMS ? '' :
+          '<div class="stRow"><input class="stIn" id="vdXBc" inputmode="numeric" placeholder="كود المنتج" value="' + esc(a.barcode) + '"><button class="stBtn" id="vdXFind">دوّري</button></div>' + found
+        + '<input class="stIn" id="vdXColors" maxlength="200" placeholder="الألوان المتاحة — مثلاً: زيتي، موكا، كحلي" value="' + esc(a.colors) + '">'
+        + '<button class="stBtn" id="vdXAdd" style="width:100%">➕ ضيفي عند اللحظة دي (<span id="vdXT">' + vs.fmtTime(V.pos) + '</span>)</button>');
   }
   function renderVideo(){
     if(S.tab !== 'video') return;
@@ -287,21 +319,36 @@
       + '<div class="stRow"><input class="stIn" id="vdBc" inputmode="numeric" placeholder="امسحي أو اكتبي الكود" value="' + esc(d.barcode) + '"><button class="stBtn" id="vdFind">دوّري</button></div>' + prod
       + '<div class="stLbl">الاسم اللي هيظهر للعميلة</div>'
       + '<input class="stIn" id="vdTitle" maxlength="40" placeholder="مثلاً: شيفون موف مطفي" value="' + esc(d.title) + '">'
+      + '<div class="stLbl">ألوان المنتج ده (اختياري)</div>'
+      + '<input class="stIn" id="vdColors" maxlength="200" placeholder="مثلاً: زيتي، موكا، كحلي — العميلة هتختار منهم" value="' + esc(d.colors) + '">'
+      + vxHtml()
       + '<label class="stChk"><input type="checkbox" id="vdSell" ' + (d.sell ? 'checked' : '') + '> العميلة تقدر تشتريها من الفيديو</label>'
       + (d.sell ? '<div class="stRow" style="align-items:center"><span style="font-size:13px;font-weight:800;flex:1">كام قطعة من <u>اللون ده بالظبط</u> في الفرع؟</span><button class="stBtn" type="button" data-vq="-1">−</button><b style="min-width:30px;text-align:center;font-size:18px">' + d.qty + '</b><button class="stBtn" type="button" data-vq="1">+</button></div>'
         + '<div class="stTips" style="margin-top:-6px">أول ما عميلة تطلبها بتتحجز ليها — وهيجيلك تنبيه في الكاشير تشيليها من الرف</div>' : '')
       + (V.busy ? '<div class="vdProg"><b style="width:' + Math.round(V.prog * 100) + '%"></b></div>' : '')
       + '<button class="stBtn p" id="vdSend" ' + (V.busy || !V.url ? 'disabled' : '') + '>' + (V.busy ? 'بيترفع… ' + Math.round(V.prog * 100) + '%' : '🎬 انشري الفيديو') + '</button>';
     var live = $('vdLive'); if(live && V.stream){ live.srcObject = V.stream; try{ live.play(); }catch(e){} }
+    var pv = $('vdPrev');
+    if(pv){
+      var seekTo = V.pos || 0;
+      pv.addEventListener('loadedmetadata', function(){ try{ if(seekTo > 0) pv.currentTime = Math.min(seekTo, (isFinite(pv.duration) ? pv.duration : seekTo)); }catch(e){} }, { once:true });
+      pv.addEventListener('timeupdate', function(){ V.pos = pv.currentTime || 0; var t = $('vdXT'); if(t && VS()) t.textContent = VS().fmtTime(V.pos); });
+    }
     var on = function(id, fn){ var el = $(id); if(el) el.onclick = fn; };
     on('vdStart', function(){ vKeep(); camOn(); });
     on('vdPick', function(){ vKeep(); $('vdFile').click(); });
     on('vdShot', function(){ vKeep(); if(V.rec && V.rec.state === 'recording') recStop(); else recStart(); });
     on('vdFlip', function(){ vKeep(); V.facing = V.facing === 'environment' ? 'user' : 'environment'; camOn(); });
     on('vdOff', function(){ vKeep(); camOff(); renderVideo(); });
-    on('vdAgain', function(){ vKeep(); if(V.url) try{ URL.revokeObjectURL(V.url); }catch(e){} V.blob = null; V.url = ''; V.thumb = ''; V.dur = 0; camOn(); });
+    on('vdAgain', function(){ vKeep(); if(V.url) try{ URL.revokeObjectURL(V.url); }catch(e){} V.blob = null; V.url = ''; V.thumb = ''; V.dur = 0; V.items = []; V.pos = 0; camOn(); });
     on('vdFind', function(){ vKeep(); vFind(); });
     on('vdSend', function(){ vKeep(); vSend(); });
+    on('vdXFind', function(){ vKeep(); vxFind(); });
+    on('vdXAdd', function(){ vKeep(); if(V.add.product && V.add.product.name) return vxAdd();
+      api().findByBarcode(V.add.barcode).then(function(rows){ V.add.product = rows && rows.length ? rows[0] : false; if(V.add.product) vxAdd(); else { toast(V.add.barcode ? 'الكود ده مش في المخزون' : 'اكتبي كود المنتج', true); renderVideo(); } }).catch(function(){ toast('ما قدرناش ندوّر — جرّبي تاني', true); }); });
+    var xbc = $('vdXBc'); if(xbc) xbc.onkeydown = function(e){ if(e.key === 'Enter'){ vKeep(); vxFind(); } };
+    $('stBody').querySelectorAll('[data-vxdel]').forEach(function(b){ b.onclick = function(){ vKeep(); V.items.splice(Number(b.dataset.vxdel), 1); renderVideo(); }; });
+    $('stBody').querySelectorAll('[data-vxgo]').forEach(function(b){ b.onclick = function(){ var it = V.items[Number(b.dataset.vxgo)], p2 = $('vdPrev'); if(it && p2){ try{ p2.currentTime = it.t; p2.pause(); }catch(e){} V.pos = it.t; } }; });
     var bc = $('vdBc'); if(bc) bc.onkeydown = function(e){ if(e.key === 'Enter'){ vKeep(); vFind(); } };
     var sell = $('vdSell'); if(sell) sell.onchange = function(){ vKeep(); renderVideo(); };
     $('stBody').querySelectorAll('[data-vq]').forEach(function(b){ b.onclick = function(){ vKeep(); V.d.qty = Math.max(1, Math.min(20, V.d.qty + Number(b.dataset.vq))); renderVideo(); }; });
@@ -324,6 +371,7 @@
           homeFeed: b, showOnHome: true, where: { video: true },
           title: d.title, subtitle: '', tryable: false,
           barcode: d.barcode, productName: p.name || '', price: Number(p.price) || 0,
+          colors: VS() ? VS().cleanColors(d.colors) : [], items: (V.items || []).slice(0, VS() ? VS().MAX_ITEMS : 8),
           employeeId: S.emp.id, employeeName: S.emp.name || '', branch: pb, pieceBranch: pb,
           thumb: V.thumb || '', videoUrl: url, videoPath: path, videoType: V.blob.type || '', durationSec: V.dur || 0,
           online: sell, qty: sell ? qty : 0, qtyLeft: sell ? qty : 0, qtyReserved: 0,

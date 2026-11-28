@@ -29,7 +29,8 @@
 <!-- 💬 محرك الشات المشترك — مصدر واحد مع POS (مفيش نسخة تانية تتنسى) -->
 <script src="../pos/chat-core.js"></script>
 <script src="../pos/tiers-core.js?v=1"></script>
-<script src="../pos/stories-app.js?v=6"></script>
+<script src="../pos/video-shop-core.js?v=1"></script>
+<script src="../pos/stories-app.js?v=7"></script>
 <script src="../pos/color-match-core.js?v=1"></script>
 <script src="../pos/color-match-app.js?v=1"></script>
 <!-- 🌐 محرك اللغتين — مشترك مع Glow. لازم **قبل** أي رسم عشان
@@ -594,6 +595,10 @@
   .outfit-card .oc-buy{background:none; border-color:var(--pink); color:var(--pink-deep);}
   .ch-note{align-self:center; background:#FBF3DF; color:#7A5A16; font-size:12px; border-radius:99px;
     padding:5px 14px; text-align:center;}
+  .ch-quick{display:flex; gap:8px; overflow-x:auto; padding:8px 12px 2px; background:#fff; border-top:1px solid var(--line); scrollbar-width:none;}
+  .ch-quick::-webkit-scrollbar{display:none;}
+  .ch-quick button{flex:0 0 auto; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:999px; padding:8px 13px; font-family:inherit; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap;}
+  .ch-quick button:active{transform:scale(.97);}
   .ch-inputbar{display:flex; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
     background:#fff; border-top:1px solid var(--line);}
   .ch-inputbar textarea{flex:1; border:1.5px solid var(--line); border-radius:14px; padding:10px 12px;
@@ -1252,6 +1257,14 @@ body{font-family:'IBM Plex Sans Arabic','Tajawal',system-ui,-apple-system,'Segoe
       <img id="chImgTag" alt="" style="height:54px; border-radius:8px;">
       <span style="flex:1; font-size:12px; color:var(--muted);">هتتبعت مع رسالتك</span>
       <button onclick="chatImgClear()" style="border:none; background:none; font-size:17px; cursor:pointer;">✖</button>
+    </div>
+    <!-- ⚡ ردود سريعة للعميلة — دوسة واحدة بدل الكتابة (بتتبعت كرسالة عادية والموظفات يردوا) -->
+    <div class="ch-quick" id="chQuick">
+      <button type="button" onclick="chatQuick(this)">🛍️ عايزة أطلب</button>
+      <button type="button" onclick="chatQuick(this)">📦 فين طلبي؟</button>
+      <button type="button" onclick="chatQuick(this)">🕙 مواعيد الفروع</button>
+      <button type="button" onclick="chatQuick(this)">🔁 استبدال أو استرجاع</button>
+      <button type="button" onclick="chatQuick(this)">🚚 التوصيل بكام؟</button>
     </div>
     <div class="ch-inputbar">
       <button class="ch-upload" onclick="document.getElementById('chFile').click()" title="ابعتي صورة">
@@ -5169,6 +5182,14 @@ window.watchChatConv = watchChatConv;
 window.openChat = openChat;
 window.closeChat = closeChat;
 window.chatSend = chatSend;
+/* ⚡ رد سريع: بيكتب نص الزرار ويبعته — لو فيه كلام مكتوب بيتحط قبله وميتبعتش لوحده (العميلة تراجع وتدوس إرسال). */
+function chatQuick(btn){
+  var inp = $('chInput'); if(!inp || !btn) return;
+  var t = String(btn.textContent || '').trim(); if(!t) return;
+  if(String(inp.value || '').trim()){ inp.value = inp.value.trim() + ' — ' + t; try{ inp.focus(); }catch(e){} return; }
+  inp.value = t; chatSend();
+}
+window.chatQuick = chatQuick;
 window.chatTryOn = chatTryOn;
 window.chatCleanup = chatCleanup;
 </script>
