@@ -1723,9 +1723,22 @@ async function goToCustomerList(){
       _statsReady = !!(_f.exists && _f.data() && _f.data().ready);
     }catch(e){ _statsReady = false; }
 
-    const [custSnap, appSnap, sales] = await Promise.all([
-      db.collection(TEST_CUSTOMERS).where('branch','==', currentBranch).get(),
-      db.collection(TEST_CUSTOMERS).where('branch','==', '').get().catch(()=> ({ docs: [] })),
+    /* 💾 v793: العملاء من النسخة المحلية + اللي اتغيّر بس (كانت قراية كل عملاء الفرع من السيرفر في كل فتحة) */
+    const _custLoad = async ()=>{
+      if(window.LocalMirror && typeof window.LocalMirror.load === 'function'){
+        try{
+          const rows = await window.LocalMirror.load('customers', currentBranch);
+          const wrapDoc = (x)=> ({ id: x.id, data: ()=>{ const o = Object.assign({}, x); delete o.id; return o; } });
+          return [ { docs: rows.filter(x=> x.branch === currentBranch).map(wrapDoc) }, { docs: rows.filter(x=> x.branch === '').map(wrapDoc) } ];
+        }catch(e){ console.warn('local mirror customers', e); }
+      }
+      return Promise.all([
+        db.collection(TEST_CUSTOMERS).where('branch','==', currentBranch).get(),
+        db.collection(TEST_CUSTOMERS).where('branch','==', '').get().catch(()=> ({ docs: [] }))
+      ]);
+    };
+    const [[custSnap, appSnap], sales] = await Promise.all([
+      _custLoad(),
       _statsReady ? Promise.resolve([]) : getBranchSales()
     ]);
     const _custDocs = mergeCustDocs(custSnap.docs, appSnap.docs, _isGlow);

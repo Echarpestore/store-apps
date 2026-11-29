@@ -160,7 +160,7 @@
             const info = (window._retCredit || {})[inv];
             if (!info || !info.docId) return;
             info.left = Math.max(0, Math.round((info.left - ctx.alloc[inv]) * 100) / 100);
-            db.collection(TEST_SALES).doc(info.docId).update({ creditRefunded: firebase.firestore.FieldValue.increment(ctx.alloc[inv]) }).catch(function () {});
+            db.collection(TEST_SALES).doc(info.docId).update({ creditRefunded: firebase.firestore.FieldValue.increment(ctx.alloc[inv]), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(function () {});
           });
         } catch (e) {}
       } catch (e) {

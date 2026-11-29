@@ -24,6 +24,16 @@ let _branchSalesCacheAt = 0;
 async function getBranchSales(){
   const now = Date.now();
   if(_branchSalesCache && (now - _branchSalesCacheAt) < 30000) return _branchSalesCache;
+  /* 💾 v793: نسخة محلية + الجديد بس (pos/local-mirror.js) — كانت بتقرا **كل** فواتير الفرع من السيرفر كل مرة.
+     لو النسخة المحلية وقعت لأي سبب بنرجع للطريقة القديمة بالظبط. */
+  if(window.LocalMirror && typeof window.LocalMirror.load === 'function'){
+    try{
+      const _br = currentBranch;
+      const rows = await window.LocalMirror.load('sales', _br);
+      if(_br === currentBranch){ _branchSalesCache = rows; _branchSalesCacheAt = Date.now(); }
+      return rows;
+    }catch(e){ console.warn('local mirror sales', e); }
+  }
   const snap = await db.collection(TEST_SALES).where('branch','==', currentBranch).get();
   _branchSalesCache = snap.docs.map(d=>({id:d.id, ...d.data()}));
   _branchSalesCacheAt = now;
@@ -508,7 +518,7 @@ async function sendRateRequest(phone){
   if(!(await posConfirm('هيتبعت طلب تقييم لـ' + name + ' (' + phone + ')\n'
     + 'على فاتورة ' + when + '\n\nالإشعار بيوصل خلال 5 دقايق. تكمّل؟', { icon:'⭐', okText:'أيوه، ابعت' }))) return;
   try{
-    await db.collection(TEST_SALES).doc(last.id).update({
+    await db.collection(TEST_SALES).doc(last.id).update({ updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
       rateForce: true,
       ratePushAt: firebase.firestore.FieldValue.delete()
     });

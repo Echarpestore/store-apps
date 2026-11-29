@@ -2753,7 +2753,7 @@ async function reverseReceipt(saleId){
       const ref = db.collection(TEST_INVENTORY).doc(it.id);
       batch.update(ref, { ['qtyByBranch.'+currentBranch]: firebase.firestore.FieldValue.increment(it.isReturn ? -it.qty : it.qty) });
     });
-    batch.update(db.collection(TEST_SALES).doc(saleId), { reversed: true, reversedAt: firebase.firestore.FieldValue.serverTimestamp(), reversedBy: currentEmployee.name||'' });
+    batch.update(db.collection(TEST_SALES).doc(saleId), { reversed: true, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), reversedAt: firebase.firestore.FieldValue.serverTimestamp(), reversedBy: currentEmployee.name||'' });
     // رجّع نقاط العميل: نشيل اللي كسبه ونرجّع اللي استبدله
     if(sale.customerPhone){
       const _pf = pointsFieldFor(sale.branch || currentBranch);
@@ -5332,6 +5332,7 @@ window.exchangeEarnedPoints = exchangeEarnedPoints;
                 _upd.refundedValue = _last.refundedValue;
                 _upd.pointsRefunded = _last.pointsRefunded;
               }
+              _upd.updatedAt = firebase.firestore.FieldValue.serverTimestamp();   // 💾 النسخة المحلية على الأجهزة التانية بتلقط التعديل
               const _rqW = await _waitWrite(origRef.update(_upd));
               if(_rqW.error) console.warn('update returnedQty', invCode, _rqW.error);
               // v791: القطع الباقية في الفاتورة الأصلية نزلت عن حد النقطة → نقطة البياعة تتسحب
@@ -5456,7 +5457,8 @@ window.exchangeEarnedPoints = exchangeEarnedPoints;
       custUpdate = {
         phone, branch: currentBranch,
         totalSpent: firebase.firestore.FieldValue.increment(total),
-        lastVisit: firebase.firestore.FieldValue.serverTimestamp()
+        lastVisit: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()   // 💾 v793: النسخة المحلية على الأجهزة التانية بتلقط العميلة اللي اتغيّرت
       };
       custUpdate[pf] = firebase.firestore.FieldValue.increment(netPointsChange);   // نقاط الفرع الصح
       // 🏅 TIERS-v1: النقط المكتسبة بالشهر (صافي المرتجع، من غير الاستبدال) — المستوى بيتحسب منها على آخر 12 شهر.
@@ -5547,6 +5549,7 @@ window.exchangeEarnedPoints = exchangeEarnedPoints;
       showToast('تم حفظ الفاتورة ✔ — متبقى تقييم العميل من صفحة التقييم', 'ok');
     }
     _saleJustSaved = true;   // 🕵️ المسح الجاي طبيعي (بعد حفظ)
+    try{ if(window.LocalMirror && window.LocalMirror.touch){ window.LocalMirror.touch('sales', currentBranch); window.LocalMirror.touch('customers', currentBranch); } }catch(_e){}
     _confirmDidSave = true;  // 🛡️ v789: علامة النجاح الوحيدة اللي `_confirmPaymentCore` بيصدّقها
     _saleAttempt = null;     // v742: الفاتورة خلصت — السلة الجاية تاخد رقم جديد
     try{ _saleDraftClear(); }catch(e){}   // ✅ الفاتورة اتحفظت؛ ممنوع ترجع كمسودة بعد restart
