@@ -747,7 +747,11 @@ async function buildCustomersReport(){
     const [ss, cs] = await Promise.all([
       db.collection(TEST_SALES).orderBy('createdAt','desc').limit(3000).get()
         .catch(async ()=> db.collection(TEST_SALES).limit(3000).get()),
-      db.collection(TEST_CUSTOMERS).get()
+      /* 💾 v795: كل العملاء من النسخة المحلية + اللي اتغيّر بس (كانت قراية كل عملاء السيستم في كل فتحة للتقرير) */
+      (window.LocalMirror && typeof window.LocalMirror.load === 'function')
+        ? window.LocalMirror.load('customersAll', '*').then(rows=> ({ docs: rows.map(x=> ({ id: x.id, data: ()=>{ const o = Object.assign({}, x); delete o.id; return o; } })) }))
+            .catch(()=> db.collection(TEST_CUSTOMERS).get())
+        : db.collection(TEST_CUSTOMERS).get()
     ]);
     sales = ss.docs.map(d=>d.data()).filter(s=> !s.reversed && _sameBrandAsCurrent(s.branch));
     customers = cs.docs.map(d=> Object.assign({ _id:d.id }, d.data()));

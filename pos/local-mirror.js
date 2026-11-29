@@ -22,7 +22,10 @@
     sales:     { col:'sales',     memFreshMs: 30 * 1000, fullEveryMs: 24 * 3600 * 1000, deltaFields: ['createdAt', 'updatedAt'],
                  branchQueries: function(c, b){ return [ c.where('branch', '==', b) ]; }, keep: function(x, b){ return x && x.branch === b; } },
     customers: { col:'customers', memFreshMs: 30 * 1000, fullEveryMs: 6 * 3600 * 1000,  deltaFields: ['updatedAt'],
-                 branchQueries: function(c, b){ return [ c.where('branch', '==', b), c.where('branch', '==', '') ]; }, keep: function(x, b){ return x && (x.branch === b || x.branch === '' ); } }
+                 branchQueries: function(c, b){ return [ c.where('branch', '==', b), c.where('branch', '==', '') ]; }, keep: function(x, b){ return x && (x.branch === b || x.branch === '' ); } },
+    /* كل العملاء (كل الفروع والبراندين) — لتقرير «تحليلات العملاء». الفرع هنا مجرد مفتاح ('*'). */
+    customersAll: { col:'customers', memFreshMs: 60 * 1000, fullEveryMs: 6 * 3600 * 1000, deltaFields: ['updatedAt'],
+                 branchQueries: function(c){ return [ c ]; }, keep: function(x){ return !!x; } }
   };
   function ms(v){
     if(!v) return 0; if(typeof v === 'number') return v;
@@ -41,7 +44,7 @@
     function list(st){ return Array.from(st.map.values()); }
 
     async function full(kind, cfg, b, st){
-      var snaps = await Promise.all(cfg.branchQueries(env.col(kind), b).map(function(q){ return q.get(); }));
+      var snaps = await Promise.all(cfg.branchQueries(env.col(cfg.col), b).map(function(q){ return q.get(); }));
       var fromCache = snaps.some(function(s){ return s && s.metadata && s.metadata.fromCache; });
       var m = new Map();
       snaps.forEach(function(s){ (s.docs || []).forEach(function(d){ var x = d.data() || {}; if(!m.has(d.id)){ m.set(d.id, Object.assign({ id: d.id }, x)); } bump(st, cfg, x); }); });
@@ -51,7 +54,7 @@
       return m.size;
     }
     async function fromCache(kind, cfg, b, st){
-      var snaps = await Promise.all(cfg.branchQueries(env.col(kind), b).map(function(q){ return q.get({ source: 'cache' }); }));
+      var snaps = await Promise.all(cfg.branchQueries(env.col(cfg.col), b).map(function(q){ return q.get({ source: 'cache' }); }));
       var n = 0;
       snaps.forEach(function(s){ (s.docs || []).forEach(function(d){ if(!st.map.has(d.id)){ st.map.set(d.id, Object.assign({ id: d.id }, d.data() || {})); n++; } }); });
       st.stats.cacheDocs += n; return n;
@@ -59,7 +62,7 @@
     /* الجديد بس: كل اللي اتعمل/اتعدّل بعد آخر وقت شفناه */
     async function delta(kind, cfg, b, st){
       if(!env.online() || !st.cursorMs) return false;
-      var from = new Date(st.cursorMs - OVERLAP_MS), got = 0, c = env.col(kind);
+      var from = new Date(st.cursorMs - OVERLAP_MS), got = 0, c = env.col(cfg.col);
       for(var i = 0; i < cfg.deltaFields.length; i++){
         var f = cfg.deltaFields[i];
         var s = await c.where(f, '>', from).orderBy(f).get();

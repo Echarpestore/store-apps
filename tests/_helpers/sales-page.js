@@ -78,13 +78,14 @@ async function open(opt){
   const ctx = await browser.newContext({ viewport: opt.viewport || { width: 390, height: 844 }, locale:'ar-EG', timezoneId: opt.tz || 'Africa/Cairo' });
   const p = await ctx.newPage(); p.setDefaultTimeout(10000);
   const errs = []; p.on('pageerror', e=> errs.push(String(e.message).slice(0, 200)));
-  await p.addInitScript(({ now, data, branch })=>{
+  await p.addInitScript(({ now, data, branch, pre })=>{
     const _D = Date; class FD extends _D { constructor(...a){ if(a.length) super(...a); else super(now); } static now(){ return now; } } window.Date = FD;
     window.__FS = { data:{}, writes:[], subs:[] };
     Object.keys(data || {}).forEach(c=>{ window.__FS.data[c] = {}; (data[c] || []).forEach(d=>{ const x = Object.assign({}, d); const id = x.id; delete x.id; window.__FS.data[c][id] = x; }); });
     try{ if(branch) localStorage.setItem('sales_branch', branch); }catch(e){}
+    try{ if(pre) (0, eval)(pre); }catch(e){}
     try{ if(navigator.serviceWorker) navigator.serviceWorker.register = ()=> Promise.resolve({}); }catch(e){}
-  }, { now: opt.now || NOW, data: opt.data || {}, branch: opt.branch || 'echarpe El Rehab' });
+  }, { now: opt.now || NOW, data: opt.data || {}, branch: opt.branch || 'echarpe El Rehab', pre: opt.pre || '' });
   await p.route('**/*', (r)=>{
     const u = r.request().url();
     if(u.startsWith('http://app.test/')){   // الموديولات مبتشتغلش من file:// → بنخدّم الريبو من أصل وهمي

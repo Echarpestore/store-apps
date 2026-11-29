@@ -295,12 +295,14 @@ async function renderWarehouse(){
 function _whStockRows(q){
   q = String(q || '').trim().toLowerCase();
   const inv = (typeof allInventory !== 'undefined' && Array.isArray(allInventory)) ? allInventory : [];
-  const rows = inv.filter(p => {
+  let rows = inv.filter(p => {
     const m = p.qtyByBranch || {};
     const has = (Number(m[WAREHOUSE]) || 0) !== 0 || (Number(m[IN_TRANSIT]) || 0) !== 0;
     if(!q) return has;
     return (p.name || '').toLowerCase().includes(q) || (p.barcode || '').includes(q) || (p.code || '').includes(q);
   }).slice(0, 300);
+  /* ⌨️ v795: مفيش نتيجة → نفس الضغطات على اللغة التانية (على الاسم) */
+  if(q && !rows.length && typeof kbSwap === 'function'){ const _alt = kbSwap(q); if(_alt) rows = inv.filter(p => (p.name || '').toLowerCase().includes(_alt)).slice(0, 300); }
   if(!rows.length) return '<div class="empty-cart">' + (q ? 'مفيش صنف بالاسم ده' : 'مفيش رصيد في المخزن لسه') + '</div>';
   return '<table style="width:100%; border-collapse:collapse; font-size:13.5px;">'
     + '<tr style="font-weight:800; color:var(--muted);"><td style="padding:7px;">الصنف</td><td style="padding:7px; text-align:center;">🏬 المخزن</td><td style="padding:7px; text-align:center;">🚚 في الطريق</td><td></td></tr>'

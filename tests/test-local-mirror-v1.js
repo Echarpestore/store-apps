@@ -102,6 +102,10 @@ const A = 'echarpe El Rehab', B = 'Glow', MIN = 60000, H = 3600000;
   w4.now += 2 * MIN; w4.server.customers.set('010', { branch: A, name: 'منى', points: 9, updatedAt: TS(w4.now - 1000) }); w4.server.customers.set('013', { branch: A, name: 'جديدة', updatedAt: TS(w4.now - 500) });
   w4.reads = 0; rows = await m4.load('customers', A);
   ok(rows.length === 3 && rows.find(x=> x.id === '010').points === 9 && w4.reads === 2, 'العملاء: اللي اتغيّر بس (2 قراءة)');
+  w4.reads = 0; let all = await m4.load('customersAll', '*');
+  ok(all.length === 4 && all.some(x=> x.id === '012') && w4.reads === 4, 'كل العملاء (تقرير التحليلات): كل الفروع، تحميل كامل أول مرة');
+  w4.now += 2 * MIN; w4.server.customers.set('014', { branch: B, name: 'جديدة2', updatedAt: TS(w4.now - 500) }); w4.reads = 0; all = await m4.load('customersAll', '*');
+  ok(all.length === 5 && w4.reads <= 3, 'وبعد كده الجديد بس (' + w4.reads + ' قراءة)');
   ok((await m4.load('nope', A)).length === 0 && (await m4.load('sales', '')).length === 0, 'سلبي: نوع غلط / فرع فاضي = فاضي من غير أخطاء');
 
   // التوصيل

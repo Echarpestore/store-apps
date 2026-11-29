@@ -250,9 +250,11 @@ function _trSuggest(q){
   const box = document.getElementById('trSuggestBox'); if(!box) return;
   q = (q||'').trim().toLowerCase();
   if(q.length < 2 || /^EC[A-Z2-9]{5,}$/i.test(q)){ box.innerHTML=''; return; }
-  const hits = allInventory.filter(p=> p.status!=='hidden' && (
+  let hits = allInventory.filter(p=> p.status!=='hidden' && (
     (p.name||'').toLowerCase().includes(q) || (p.barcode||'').includes(q) || (p.code||'').includes(q)
   )).slice(0,7);
+  /* ⌨️ v795: الكيبورد على اللغة الغلط — نتايج اللي اتكتب الأول، وبعدها نفس الضغطات على اللغة التانية (على الاسم) */
+  if(hits.length < 7 && typeof kbSwap === 'function'){ const _alt = kbSwap(q); if(_alt) hits = hits.concat(allInventory.filter(p=> p.status!=='hidden' && hits.indexOf(p) < 0 && (p.name||'').toLowerCase().includes(_alt)).slice(0, 7 - hits.length)); }
   box.innerHTML = hits.length ? `<div style="position:absolute; top:2px; right:0; left:0; z-index:50; background:var(--panel); border:1px solid var(--border); border-radius:11px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.35);">
     ${hits.map(p=>`<div onclick="_trPickSuggest('${p.id}')" style="padding:10px 13px; cursor:pointer; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:8px;">
       <span style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.name}</span>

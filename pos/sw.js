@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pos-shell-v794';
+const CACHE_NAME = 'pos-shell-v795';
 
 // ⚠️ مفيش skipWaiting تلقائي.
 // النسخة الجديدة بتنزل في الخلفية وتستنى، والصفحة هي اللي بتقرر
