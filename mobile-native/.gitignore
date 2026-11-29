@@ -1,0 +1,22 @@
+node_modules/
+apps/*/android/.gradle/
+apps/*/android/local.properties
+apps/*/android/**/build/
+apps/*/ios/**/DerivedData/
+apps/*/ios/**/xcuserdata/
+apps/*/android/app/google-services.json
+apps/*/ios/App/App/GoogleService-Info.plist
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+signing.env
+# Generated from the site by scripts/sync-web.mjs and scripts/build.mjs
+source-web/
+source-manifest.json
+build/
+apps/*/www/
+apps/*/ios/App/App/public/
+apps/*/ios/App/App/capacitor.config.json
+apps/*/ios/App/App/config.xml

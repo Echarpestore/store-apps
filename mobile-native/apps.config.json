@@ -1,0 +1,22 @@
+{
+  "echarpe": {
+    "name": "echarpe",
+    "appId": "store.echarpe.loyalty",
+    "webPath": "loyalty",
+    "brand": "echarpe",
+    "background": "#FCF6F8",
+    "linkHosts": [],
+    "privacyUrl": "https://echarpe.store/loyalty/privacy.html",
+    "accountDeletionUrl": "https://echarpe.store/loyalty/delete-account.html"
+  },
+  "glow": {
+    "name": "Glow",
+    "appId": "store.echarpe.glow",
+    "webPath": "glow",
+    "brand": "glow",
+    "background": "#FCEAEF",
+    "linkHosts": [],
+    "privacyUrl": "https://echarpe.store/glow/privacy.html",
+    "accountDeletionUrl": "https://echarpe.store/glow/delete-account.html"
+  }
+}

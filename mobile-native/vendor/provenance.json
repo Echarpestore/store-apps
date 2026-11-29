@@ -1,0 +1,20 @@
+[
+  {
+    "name": "firebase",
+    "version": "10.12.2",
+    "integrity": "sha512-ZxEdtSvP1I9su1yf32D8TIdgxtPgxwr6z3jYAR1TXS/t+fVfpoPc/N1/N2bxOco9mNjUoc+od34v5Fn4GeKs6Q==",
+    "shasum": "9049286c5fafb6d686bb19ad93c7bb4a9e8756c0"
+  },
+  {
+    "name": "@fontsource/cairo",
+    "version": "5.3.0",
+    "integrity": "sha512-MdY6+gee1DVz4eUvx1Dd8Y1f50WcRELRKwKBarYZA3zT8dMhkuTWbcoE1LzezAy97h/9rob87s02NI6L8MaDgA==",
+    "shasum": "0e47e0cfba603157a4f1159174363dc533ec29fa"
+  },
+  {
+    "name": "@fontsource/tajawal",
+    "version": "5.3.0",
+    "integrity": "sha512-R2GUdHHAebeZ+CyYvulaSECfZe3BWbNjEWX3TXG0Csnx4RADO/zyqk6Y//NYdSx5n74zRJh9HTvd61mpX/UzZQ==",
+    "shasum": "1b81e21a141265a4e4d4f6dc4167fd7fbd103ff2"
+  }
+]

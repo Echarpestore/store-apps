@@ -1,0 +1,18 @@
+/* Applied only to packaged mobile copies. Existing brand styles stay authoritative. */
+html.native-app { -webkit-tap-highlight-color: transparent; }
+html.native-app body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+html.native-app #installBanner, html.native-app #installBtn { display: none !important; }
+html.native-app input, html.native-app textarea, html.native-app select { font-size: max(16px, 1em); }
+/* full-screen fixed layers (chat, product detail, try-on) sit under the status bar unless padded */
+html.native-app #chatWrap, html.native-app #shopDetail, html.native-app #tryonOverlay { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }
+html.native-app .qc-close { top: calc(14px + env(safe-area-inset-top, 0px)); }
+.native-account-tools { display: grid; gap: 10px; margin: 16px 0; }
+.native-account-tools button { min-height: 48px; font: inherit; }
+.native-consent-backdrop { position: fixed; inset: 0; z-index: 2147483646; display: flex; align-items: center; justify-content: center; padding: 24px; background: #0008; }
+.native-consent-backdrop section { width: 100%; max-width: 420px; max-height: 85dvh; overflow: auto; padding: 24px; border-radius: 24px; background: #fff; color: #242020; font-family: inherit; font-size: 16px; line-height: 1.8; box-shadow: 0 15px 50px #0004; }
+.native-consent-backdrop h2 { font-size: 20px; margin: 0 0 12px; }
+.native-consent-backdrop button { display: block; width: 100%; min-height: 48px; margin-top: 12px; border: 1px solid #ddd; border-radius: 14px; background: #fff; font: inherit; color: #242020; }
+.native-consent-backdrop [data-accept] { background: var(--pink, #ec4898); color: #fff; border: 0; }
+@media (prefers-reduced-motion: reduce) {
+  html.native-app *, html.native-app *::before, html.native-app *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
