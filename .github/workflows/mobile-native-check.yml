@@ -1,0 +1,32 @@
+# Cheap Linux check for the native apps: copies the customer pages into the
+# native bundle and runs the iOS readiness tests. No signing, no secrets.
+name: Native apps check
+on:
+  pull_request:
+    paths:
+      - "mobile-native/**"
+      - "loyalty/index.html"
+      - "glow/index.html"
+      - "tryon/photo.html"
+      - ".github/workflows/ios-testflight.yml"
+      - ".github/workflows/mobile-native-check.yml"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile-native/package-lock.json
+      - run: npm ci
+      - run: node scripts/sync-web.mjs
+      - run: node scripts/build.mjs
+      - run: node --test tests/*.test.mjs

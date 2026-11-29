@@ -1,0 +1,145 @@
+# Builds echarpe or Glow for iOS on a GitHub macOS runner and uploads it to TestFlight.
+# The native project lives in mobile-native/. The web pages it bundles are copied
+# from this repo (loyalty/, glow/, pos/, tryon/, atelier/) at build time, so every
+# build ships the same customer pages as the live site.
+# Run from: GitHub → Actions → "iOS → TestFlight" → Run workflow → choose the app.
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   APPLE_TEAM_ID                     10-char Team ID (developer.apple.com → Membership)
+#   ASC_KEY_ID                        App Store Connect API key ID (role: Admin)
+#   ASC_ISSUER_ID                     App Store Connect issuer ID
+#   ASC_KEY_P8_B64                    base64 of AuthKey_<KEY_ID>.p8
+#   ECHARPE_GOOGLESERVICE_PLIST_B64   base64 of echarpe GoogleService-Info.plist
+#   GLOW_GOOGLESERVICE_PLIST_B64      base64 of Glow GoogleService-Info.plist
+name: iOS → TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app
+        type: choice
+        options: [echarpe, glow]
+        default: echarpe
+      version:
+        description: Version shown on the App Store (MARKETING_VERSION)
+        default: "1.0"
+
+concurrency: ios-${{ inputs.app }}
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      APP: ${{ inputs.app }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: mobile-native
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile-native/package-lock.json
+
+      - name: Check secrets
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+        run: |
+          missing=""
+          [ -n "$TEAM" ] || missing="$missing APPLE_TEAM_ID"
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8_B64" ] || missing="$missing ASC_KEY_P8_B64"
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing (see mobile-native/docs/IOS-RELEASE-AR.md)"; exit 1; fi
+
+      - name: Select newest Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XC" ] || XC=/Applications/Xcode.app
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Install and build web bundle
+        run: |
+          npm ci
+          node scripts/sync-web.mjs
+          node scripts/build.mjs
+          node --test tests/*.test.mjs
+
+      - name: Install Firebase config
+        env:
+          ECHARPE_PLIST: ${{ secrets.ECHARPE_GOOGLESERVICE_PLIST_B64 }}
+          GLOW_PLIST: ${{ secrets.GLOW_GOOGLESERVICE_PLIST_B64 }}
+        run: |
+          if [ "$APP" = glow ]; then B64="$GLOW_PLIST"; else B64="$ECHARPE_PLIST"; fi
+          [ -n "$B64" ] || { echo "::error::GoogleService plist secret for $APP is missing"; exit 1; }
+          echo "$B64" | base64 --decode > "$RUNNER_TEMP/gs.plist"
+          node scripts/install-firebase.mjs "$APP" ios "$RUNNER_TEMP/gs.plist"
+
+      - name: Capacitor sync (iOS)
+        working-directory: mobile-native/apps/${{ inputs.app }}
+        run: node ../../node_modules/@capacitor/cli/bin/capacitor sync ios
+
+      - name: App Store Connect API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+        run: |
+          echo "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Archive
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          MV: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          xcodebuild -project "apps/$APP/ios/App/App.xcodeproj" -scheme App \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MV" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 80
+
+      - name: Export and upload to TestFlight
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 60
+          echo "Uploaded $APP build $BUILD_NUMBER to App Store Connect. It appears in TestFlight after Apple processing (~10–30 min)."
+
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/gs.plist"
