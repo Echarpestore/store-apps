@@ -45,8 +45,10 @@ function renderDailyTargetCard(){
   if(isDone){
     const today = window.todayStr();
     const otherScreenOpen = document.querySelector('#admin').classList.contains('show') || document.querySelector('#attendance').classList.contains('show') || document.querySelector('#leaderboard').classList.contains('show');
-    if(targetCelebrationShownFor !== today && !otherScreenOpen){
-      targetCelebrationShownFor = today;
+    /* 🛡️ (29-11): المتغير كان متعرّف جوه sales-app.js (module) فمش ظاهر هنا → أول ما التارجت اليومي يتحقق الدالة
+       بتقع بـReferenceError وكل اللي بعدها في التحديث بيتلغي (شارة الإعدادات · الرواتب · العمولة · الترتيب مبتتحدّثش). */
+    if(window.__targetCelebrationShownFor !== today && !otherScreenOpen){
+      window.__targetCelebrationShownFor = today;
       document.querySelector('#targetCelebration').classList.add('show');
     }
   }

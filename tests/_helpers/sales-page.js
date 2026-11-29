@@ -54,7 +54,7 @@ export function onSnapshot(ref, a, b, c){ const cb = typeof a === 'function' ? a
   const s = { name, fire: ()=> cb(ref.kind === 'doc' ? dsnap(ref.col, ref.id) : qsnap(ref)) }; DB.subs.push(s); setTimeout(s.fire, 0);
   return ()=>{ const i = DB.subs.indexOf(s); if(i >= 0) DB.subs.splice(i, 1); }; }
 export async function getDoc(ref){ return dsnap(ref.col, ref.id); }
-export async function getDocs(ref){ return qsnap(ref); }
+export async function getDocs(ref){ if(window.__fsHang && window.__fsHang.test(ref.name)) return new Promise(()=>{}); /* تست: نت واقع — الطلب مبيرجعش */ return qsnap(ref); }
 export const getDocsFromCache = getDocs, getDocsFromServer = getDocs;
 export async function getCountFromServer(ref){ const n = qsnap(ref).size; return { data: ()=> ({ count:n }) }; }
 function rec(op, ref, p){ DB.writes.push({ op, col:ref.col, id:ref.id, p: (function(){ try{ return clone(p); }catch(e){ return null; } })() }); }

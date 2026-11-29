@@ -203,10 +203,16 @@
   }
 
   /* ---------- الإضافة (سكان أو كتابة) ---------- */
+  var LOOKUP_TIMEOUT_MS = 8000;
   function lookup(code){
     var c = String(code || '').trim();
     if(S.cache[c]) return Promise.resolve(S.cache[c]);
-    return api().findByBarcode(c).then(function(docs){
+    /* 🛡️ v2 (29-11): البحث عن الكود كان بيستنى السيرفر من غير حد أقصى — لو النت واقع/بطيء الشاشة بتفضل مستنية
+       والسكان بالكاميرا بيقف خالص (S.busy مبيرجعش). دلوقتي 8 ثواني وبعدها رسالة واضحة والسكان يكمل. */
+    return new Promise(function(res, rej){
+      var done = false; var t = setTimeout(function(){ if(!done){ done = true; rej(new Error('rcv_lookup_timeout')); } }, LOOKUP_TIMEOUT_MS);
+      api().findByBarcode(c).then(function(d){ if(!done){ done = true; clearTimeout(t); res(d); } }, function(e){ if(!done){ done = true; clearTimeout(t); rej(e); } });
+    }).then(function(docs){
       var p = core().recvPickProduct(docs, branch(), c);
       if(p) S.cache[c] = p;
       return p;
@@ -224,7 +230,7 @@
       if(fromCam){ var m = $('rcvCamMsg'); if(m) m.textContent = '✅ ' + p.name + ' · القايمة: ' + S.cart.length; }
       renderMain();
       return true;
-    }).catch(function(e){ console.warn('rcv lookup', e); toast('النت فيه مشكلة — جرّبي تاني', true); return false; });
+    }).catch(function(e){ console.warn('rcv lookup', e); toast(e && e.message === 'rcv_lookup_timeout' ? 'النت بطيء — الكود ' + c + ' متضافش، جرّبي تاني' : 'النت فيه مشكلة — جرّبي تاني', true); if(fromCam){ var m = $('rcvCamMsg'); if(m) m.textContent = '⚠️ النت بطيء — جرّبي تاني'; } return false; });
   }
   function addFromInput(){
     var i = $('rcvCode'); if(!i) return;
@@ -243,7 +249,7 @@
     var now = Date.now();
     if(c === S.lastCode && now - S.lastAt < 1800) return;   // نفس الكود لسه قدام الكاميرا
     S.lastCode = c; S.lastAt = now; S.busy = true;
-    addCode(c, true).then(function(){ S.busy = false; });
+    addCode(c, true).then(function(){ S.busy = false; }, function(){ S.busy = false; });
   }
   function loadZxing(){
     if(window.ZXingBrowser) return Promise.resolve(window.ZXingBrowser);
