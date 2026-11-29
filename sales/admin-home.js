@@ -81,7 +81,12 @@
       html += '<label class="sah-search">' + svg('search', 20) + '<input id="sahSearch" type="search" autocomplete="off" placeholder="دوّر: سلفة، تارجت، مواعيد…" aria-label="بحث" value="' + esc(query) + '"></label>';
       if(query.trim()){
         var q = query.trim().toLowerCase();
-        var hit = ps.map(function(p, i){ return { p:p, i:i }; }).filter(function(x){ return allowed(x.p) && (titleOf(x.p) + ' ' + String(x.p.textContent || '').slice(0, 600)).toLowerCase().indexOf(q) >= 0; });
+        var all = ps.map(function(p, i){ return { p:p, i:i }; }).filter(function(x){ return allowed(x.p); });
+        var textOf = function(x){ return (titleOf(x.p) + ' ' + String(x.p.textContent || '').slice(0, 600)).toLowerCase(); };
+        var hit = all.filter(function(x){ return textOf(x).indexOf(q) >= 0; });
+        /* ⌨️ الكيبورد على اللغة الغلط: نتايج اللي اتكتب الأول، وبعدها نفس الضغطات على اللغة التانية */
+        var alt = typeof window.kbSwap === 'function' ? window.kbSwap(q) : '';
+        if(alt){ var more = all.filter(function(x){ return hit.indexOf(x) < 0 && textOf(x).indexOf(alt) >= 0; }); if(more.length){ html += '<div class="sah-kb">نتايج لـ: ' + esc(alt) + '</div>'; hit = hit.concat(more); } }
         html += '<div class="sah-card">' + (hit.length ? hit.map(function(x){ return rowHtml(x.p, x.i); }).join('') : '<div class="sah-empty">مفيش نتيجة. جرّب كلمة أبسط زي: راتب، حضور، سلفة.</div>') + '</div>';
       }else{
         var rev = REVIEW.map(function(r){ var p = panelOfBadge(r.id); return { r:r, n: (p && allowed(p)) ? num(r.id) : 0, i: p ? ps.indexOf(p) : -1 }; }).filter(function(x){ return x.n > 0 && x.i >= 0; });
@@ -193,6 +198,7 @@
     '.sah-help{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer;position:relative}',
     '.sah-help.open{display:block}',
     '.sah-help:not(.open)::after{content:"المزيد";position:absolute;left:0;bottom:0;padding:0 0 0 2px;background:#FFFFFF;color:#0E6655;font-weight:800;box-shadow:8px 0 8px 8px #FFFFFF}',
+    '.sah-kb{font-size:12px;font-weight:800;color:#7A4B00;background:#FFF0D2;border-radius:12px;padding:6px 12px}',
     '.sah-empty{padding:18px 0;text-align:center;color:#5E6670;font-size:14px}'
   ].join('\n');
   function ensureStyle(){ if(document.getElementById('sahStyle')) return; var st = document.createElement('style'); st.id = 'sahStyle'; st.textContent = CSS; document.head.appendChild(st); }

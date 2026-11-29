@@ -8,6 +8,10 @@ const RUN = `
 const { open } = require(${JSON.stringify(path.join(ROOT,'tests','_helpers','office2-page.js'))});
 (async()=>{ const out = {}; const pg = await open({});
   out.today = await pg.text(); out.hero = await pg.p.evaluate(()=>{ const h = document.querySelector('.card.hero'); return h ? getComputedStyle(h).backgroundColor : ''; });
+  out.decide = await pg.p.evaluate(()=> (document.querySelector('.card.decide')||{}).innerText || '');
+  out.alertsTxt = await pg.p.evaluate(()=> [...document.querySelectorAll('.alert')].map(a=> a.innerText).join('|'));
+  await pg.p.evaluate(()=>{ [...document.querySelectorAll('.card.decide .btn')].find(b=> b.textContent.trim() === 'رفض').click(); }); await pg.p.waitForTimeout(400);
+  out.lw = (await pg.writes()).filter(w=> w.col === 'sales_leave_requests'); out.decideAfter = await pg.p.evaluate(()=> !!document.querySelector('.card.decide'));
   out.more = await pg.go('more', null, 500);
   out.groups = await pg.p.evaluate(()=> [...document.querySelectorAll('.all-grp')].map(g=> g.querySelector('.all-g').textContent + ':' + g.querySelectorAll('.all-t').length));
   out.desc = await pg.p.evaluate(()=> document.querySelectorAll('.all-t small').length);
@@ -26,6 +30,10 @@ const tmp = path.join(require('os').tmpdir(), 'o2-all-' + Date.now() + '.js'); f
 let out; try{ out = JSON.parse(execFileSync(process.execPath, [tmp], { cwd: ROOT, encoding:'utf8', timeout: 120000 }).trim().split('\n').pop()); } finally { try{ fs.unlinkSync(tmp); }catch(e){} }
 ok(/14, 102, 85/.test(out.hero) && /مبيعات النهاردة/.test(out.today), 'كارت المبيعات الرئيسي أخضر وفيه الرقم');
 ok(/الكل/.test(out.tab), 'التاب اسمه «الكل»');
+ok(/1 حاجة مستنية قرارك/.test(out.decide) && /موافق/.test(out.decide) && /رفض/.test(out.decide), 'الرئيسية: «محتاج قرارك» بأزرار موافق/رفض في نفس السطر');
+ok(!/مستنية قرارك/.test(out.alertsTxt), 'سلبي: مبقاش في شريط تنبيه مكرر للموافقات');
+ok(out.lw.length === 1 && out.lw[0].p.status === 'rejected', 'سلبي: «رفض» بيسجّل rejected (مش موافقة) — كتابة واحدة بس');
+ok(out.decideAfter === false, 'بعد القرار الكارت بيختفي');
 ok(out.groups.length >= 4 && /^الفروع:/.test(out.groups[0]) && out.groups.some(g=> /^الفلوس:2/.test(g)), 'الأقسام في مجموعات: ' + out.groups.join(' · '));
 ok(out.desc === 0 && !/نشاط مريب على الكاشير بالفيديو/.test(out.more), 'سلبي: مفيش شرح طويل تحت كل قسم');
 ok(/💰 فلوسي/.test(out.more) && /📹 الكاميرات/.test(out.more) && /🛡️ الحماية/.test(out.more) && /خروج/.test(out.more), 'كل الأقسام والخروج موجودين');

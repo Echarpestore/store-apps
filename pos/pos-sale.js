@@ -26,7 +26,16 @@ searchBar.addEventListener('input', ()=>{
     const qa = String(a.barcode||''), qb = String(b.barcode||'');
     return ((qb===q)-(qa===q)) || (qa.length - qb.length);
   }).slice(0,10);
-  matches.forEach(it=>{
+  /* ⌨️ v792: الكيبورد على اللغة الغلط (كتبت «شرطة» وطلعت av'm) — نتايج اللي اتكتب الأول دايمًا،
+     وبعدها اللي طابق نفس الضغطات على اللغة التانية ومعاها سطر توضيح. الخانة نفسها مش بتتغير. */
+  const _kbAlt = (typeof kbSwap === 'function' && matches.length < 10) ? kbSwap(q) : '';
+  let _kbFrom = -1;
+  if(_kbAlt){
+    const extra = allInventory.filter(it => it.status !== 'hidden' && it.status !== 'outofstock' && inMyBranch(it) && matches.indexOf(it) < 0 && _sm(it.name, _kbAlt)).slice(0, 10 - matches.length);
+    if(extra.length){ _kbFrom = matches.length; extra.forEach(x=> matches.push(x)); }
+  }
+  matches.forEach((it, _i)=>{
+    if(_i === _kbFrom){ const hint = document.createElement('div'); hint.className = 'sugg-kb-hint'; hint.style.cssText = 'padding:6px 12px;font-size:11px;font-weight:800;color:#7a4b00;background:#fff3d6;'; hint.textContent = '⌨️ نتايج لـ: ' + _kbAlt; box.appendChild(hint); }
     const row = document.createElement('div');
     row.className = 'sugg-row';
     // 🚫 سياسة المحل: المخزون مايتذكرش قدام الموظفين — الملاحظة دي للإدارة بس

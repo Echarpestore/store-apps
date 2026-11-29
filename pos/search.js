@@ -46,6 +46,13 @@ async function runGlobalSearch(q, opts){
     const qa = String(a.barcode||''), qb = String(b.barcode||'');
     return ((qb===q)-(qa===q)) || (qa.length - qb.length);
   }).slice(0, GLOBAL_SEARCH_MAX);
+  // ⌨️ v792: نفس الضغطات على اللغة التانية — بتتضاف **بعد** نتايج اللي اتكتب
+  const _kbAlt = (typeof kbSwap === 'function') ? kbSwap(q) : '';
+  let _kbHit = false;
+  if(_kbAlt && results.products.length < GLOBAL_SEARCH_MAX){
+    const extra = allInventory.filter(p=> results.products.indexOf(p) < 0 && _sm(p.name, _kbAlt)).slice(0, GLOBAL_SEARCH_MAX - results.products.length);
+    if(extra.length){ _kbHit = true; results.products = results.products.concat(extra); }
+  }
 
   // العملاء والفواتير من IndexedDB/local memory فقط أثناء الكتابة.
   try{
@@ -53,8 +60,14 @@ async function runGlobalSearch(q, opts){
       await window.POSLocalSearchCache.ensureBranch(currentBranch);
       results.customers = window.POSLocalSearchCache.searchCustomers(q, GLOBAL_SEARCH_MAX);
       results.invoices = window.POSLocalSearchCache.searchInvoices(q, GLOBAL_SEARCH_MAX);
+      if(_kbAlt && results.customers.length < GLOBAL_SEARCH_MAX){
+        const have = {}; results.customers.forEach(c=>{ have[c.phone] = 1; });
+        const more = (window.POSLocalSearchCache.searchCustomers(_kbAlt, GLOBAL_SEARCH_MAX) || []).filter(c=> !have[c.phone]).slice(0, GLOBAL_SEARCH_MAX - results.customers.length);
+        if(more.length){ _kbHit = true; results.customers = results.customers.concat(more); }
+      }
     }
   }catch(e){ console.warn('local search', e); }
+  results.kbAlt = _kbHit ? _kbAlt : '';
 
   // لو المستخدم ضغط Enter ومفيش عميل/فاتورة محليًا، نعمل fallback مستهدف فقط.
   // ده يحافظ على إمكانية إيجاد فاتورة قديمة جدًا خارج bootstrap المحلي بدون
@@ -84,6 +97,7 @@ function renderGlobalSearchResults(q, results, opts){
   }
 
   let html = '';
+  if(results.kbAlt) html += '<div class="gs-kb-hint" style="padding:6px 12px;font-size:11px;font-weight:800;color:#7a4b00;background:#fff3d6;">⌨️ معاهم نتايج لـ: ' + String(results.kbAlt).replace(/[&<>"]/g, c=> ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]) + '</div>';
   if(results.products.length){
     html += `<div style="padding:8px 12px; font-weight:800; font-size:11px; color:#5c7a3a; background:#f3f6ea;">📦 منتجات</div>`;
     html += results.products.map(p=> `

@@ -74,3 +74,6 @@ button,input,select{font-family:inherit}
 .all-t b{font-size:14px;font-weight:800;min-width:0}
 .all-empty{display:none;text-align:center;color:var(--sub);font-size:14px;padding:18px 0}
 .card.hero .kpi .d.up{color:#9FE3C4}.card.hero .kpi .d.dn{color:#FFC2BD}.card.hero .kpi .d{color:#CFE6E0}
+
+/* v20 — «محتاج قرارك» */
+.card.decide{background:#FFF0D2;border-color:#F3DFAE}.card.decide h3{color:#5C3800}.card.decide .row{border-color:#F3DFAE}.dc-btns{display:flex;gap:6px;flex:0 0 auto}.dc-btns .btn{min-height:40px;padding:8px 14px;font-size:13px}.dc-btns .btn.g{background:var(--acc);color:#fff;border-color:var(--acc)}

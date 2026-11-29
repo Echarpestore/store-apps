@@ -282,8 +282,19 @@ function alerts(){
   const forgot = D.shifts.filter(x=> x.bankAutoEnd && x.bankAutoAt > now - 2*DAY);
   if(forgot.length === 1){ const e = empById(forgot[0].employeeId)||{}; out.push({ k:'w', t:`🕐 شيفت <b>${esc(e.name)}</b> اتقفل تلقائي على ${hm(forgot[0].clockOutTs)} — نسيت الانصراف`, go:()=>go('emp', e.id) }); }
   else if(forgot.length) out.push({ k:'w', t:`🕐 <b>${forgot.length} شيفتات</b> اتقفلت تلقائي (نسيان انصراف) في آخر يومين`, go:()=>{ inboxTab='auto'; go('inbox'); } });
-  const n = inboxItems().length; if(n) out.push({ k:'i', t:`📩 ${n} حاجة مستنية قرارك`, go:()=>go('inbox') });
-  return out;
+  return out;   // v20: «مستنية قرارك» بقت كارت لوحده تحت (decideCard) بأزرار موافق/رفض في نفس السطر
+}
+/* v20 (28-11) — «محتاج قرارك» على الرئيسية: طلبات الإذن بتتقرر من مكانها (موافق/رفض) من غير فتح شاشة تانية.
+   الباقي (أوفرتايم · حافز · أوردر موظفة) سطر بزرار «راجع» — قرارهم محتاج تفاصيل. */
+function decideCard(){
+  const items = inboxItems(); if(!items.length) return '';
+  const MAX = 4; const rows = items.slice(0, MAX).map((it, i)=>{
+    const first = i === 0 ? ' first' : '';
+    if(it.kind === 'leave'){ const l = it.l; return `<div class="row${first}" style="cursor:default"><div class="n"><b>${leaveIcon(l.type)} ${esc(l.empName)} · ${esc(leaveLabel(l))}</b><small>${dayName(dateKeyMs(l.dateKey))} ${esc(String(l.dateKey||'').slice(5))}${l.reason?' · «'+esc(l.reason)+'»':''}</small></div><span class="dc-btns"><button class="btn g" onclick="O2.leave('${l.id}',true)">موافق</button><button class="btn" onclick="O2.leave('${l.id}',false)">رفض</button></span></div>`; }
+    const t = it.kind === 'ot' ? `⏱️ أوفرتايم · ${esc((empById(it.s.employeeId)||{}).name||'')}` : it.kind === 'bonus' ? `🎁 حافز أسبوع · ${esc(it.e.name)}` : `🛍️ أوردر موظفة · ${esc(it.o.employeeName||'')}`;
+    return `<div class="row${first}" onclick="O2.go('inbox')"><div class="n"><b>${t}</b></div><span class="pill p-acc">راجع ›</span></div>`;
+  }).join('');
+  return `<div class="card full decide"><h3>📩 ${items.length} حاجة مستنية قرارك</h3>${rows}${items.length > MAX ? `<div class="row" onclick="O2.go('inbox')"><div class="n"><b>كل الموافقات (${items.length})</b></div><span class="pill p-acc">افتح ›</span></div>` : ''}</div>`;
 }
 function lateSheet(){
   const late = lateList();
@@ -303,7 +314,7 @@ function rToday(){
     const pill = bm.balanceMin ? `<span class="pill ${bm.balanceMin<0?'p-bad':'p-good'}">${TimeBank.fmtMin(bm.balanceMin)}</span>` : '<span class="pill p-gray">0</span>';
     return `<div class="row" onclick="O2.go('emp','${e.id}')"><span class="sdot ${s?(brk?'brk':''):'off'}"></span><div class="n"><b>${esc(e.name)} · ${esc(String(e.branch||'').replace('echarpe ',''))}</b><small>${st} · ${pointsIn(e.id, t0, now)} نقطة النهاردة</small></div>${pill}</div>`;
   }).join('');
-  return `<div class="full">${al}</div>
+  return `<div class="full">${al}</div>${decideCard()}
     <div class="card hero"><h3>💰 مبيعات النهاردة · <span class="money">${salesLoading ? '…' : n0(branches().reduce((n,b)=> n + sumTotal(todaySales(b, t0)), 0))}</span> <small>${salesLoading ? 'بيتحمّل…' : 'لحد ' + hm(now) + ' · اضغط الفرع للتفاصيل'}</small></h3>${D.salesErr ? `<div class="alert bad" style="cursor:default">⚠️ تعذر قراية الفواتير (${esc(D.salesErr)}) — الرقم ممكن يكون ناقص. افتح Office تاني.</div>` : ''}<div class="hint" style="margin:0 0 6px">يوم الشغل من ${String(BIZ_HOUR).padStart(2,'0')}:00 لـ ${String(BIZ_HOUR).padStart(2,'0')}:00 — نفس تقفيل اليوم في الكاشير</div>${salesLoading ? '<div class="skel"></div>' : `<div class="kpis">${kp || '<div class="empty">—</div>'}</div>`}</div>
     <div class="card"><h3>👥 مين موجود دلوقتي <small>${present.length} من ${emps.length}</small></h3>${rows || '<div class="empty">لسه مفيش موظفين</div>'}</div>`;
 }
@@ -765,8 +776,8 @@ function allTiles(){
   if(rest.length) groups.push(['تاني', rest]);
   return { items, groups: groups.filter(g=> g[1].length) };
 }
-O2.allFilter = (q)=>{ q = String(q||'').trim().toLowerCase(); let any = 0;
-  document.querySelectorAll('.all-grp').forEach(g=>{ let n = 0; g.querySelectorAll('.all-t').forEach(t=>{ const hit = !q || String(t.dataset.k||'').toLowerCase().indexOf(q) >= 0; t.style.display = hit ? '' : 'none'; if(hit) n++; }); g.style.display = n ? '' : 'none'; any += n; });
+O2.allFilter = (q)=>{ q = String(q||'').trim().toLowerCase(); let any = 0; const alt = (q && typeof kbSwap === 'function') ? kbSwap(q) : '';   // ⌨️ الكيبورد على اللغة الغلط
+  document.querySelectorAll('.all-grp').forEach(g=>{ let n = 0; g.querySelectorAll('.all-t').forEach(t=>{ const k = String(t.dataset.k||'').toLowerCase(); const hit = !q || k.indexOf(q) >= 0 || (alt && k.indexOf(alt) >= 0); t.style.display = hit ? '' : 'none'; if(hit) n++; }); g.style.display = n ? '' : 'none'; any += n; });
   const e = document.getElementById('allEmpty'); if(e) e.style.display = any ? 'none' : 'block'; };
 function rMore(){
   head('الكل', '');
