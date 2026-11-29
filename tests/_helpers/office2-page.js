@@ -64,7 +64,7 @@ function col(name){ let filters = []; const q = {
   where(f, op, v){ filters.push([f,op,v]); return q; }, orderBy(){ return q; }, startAfter(){ return q; }, limit(){ return q; },
   rows(){ return (DATA[name]||[]).filter(r=> filters.every(([f,op,v])=>{ const x = r[f]; const vv = (v && typeof v.toMillis==='function') ? v.toMillis() : v; if(op==='>=') return (Number(x)||0) >= vv; if(op==='<=') return (Number(x)||0) <= vv; if(op==='<') return (Number(x)||0) < vv; if(op==='==') return x===vv; return true; })); },
   onSnapshot(ok){ ok(snapOf(q.rows())); window.__listeners = (window.__listeners||[]); window.__listeners.push(()=> ok(snapOf(q.rows()))); return ()=>{}; },
-  get(){ return Promise.resolve(snapOf(q.rows())); },
+  get(opt){ const h = (typeof window !== 'undefined' && window.__o2Get) ? window.__o2Get(name, q.rows(), opt || {}) : null; if(!h) return Promise.resolve(snapOf(q.rows())); const sn = snapOf(h.rows); sn.metadata = { fromCache: !!h.fromCache }; return new Promise((res, rej)=> setTimeout(()=> h.fail ? rej(new Error('unavailable')) : res(sn), h.delay || 0)); },
   add(p){ const id = name + '_' + Math.random().toString(36).slice(2,8); window.__writes.push({ col:name, id, op:'add', p }); (DATA[name] = DATA[name]||[]).push(Object.assign({ id }, p)); (window.__listeners||[]).forEach(f=>f()); return Promise.resolve({ id }); },
   doc(id){ return { get(){ const r = (DATA[name]||[]).find(x=>x.id===id); const d = r ? Object.assign({}, r) : null; return Promise.resolve({ exists: !!r, data:()=>d }); },
     update(p){ window.__writes.push({ col:name, id, op:'update', p }); const r = (DATA[name]||[]).find(x=>x.id===id); if(r) Object.assign(r, p); (window.__listeners||[]).forEach(f=>f()); return Promise.resolve(); },

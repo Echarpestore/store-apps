@@ -68,5 +68,5 @@ const html = fs.readFileSync(path.join(ROOT,'Office','index.html'),'utf8');
 ok(/office2\.js\?v=(1[6-9]|[2-9]\d)/.test(html) && /m-reports\.js\?v=([3-9]|\d\d)/.test(html) && /m-accounts\.js\?v=([2-9]|\d\d)/.test(html), 'Office بيحمّل النسخ الجديدة');
 const acc = fs.readFileSync(path.join(ROOT,'office2','m-accounts.js'),'utf8'), rep = fs.readFileSync(path.join(ROOT,'office2','m-reports.js'),'utf8');
 ok(/filter\(x=> u\.bizKey\(u\.saleMs\(x\)\)\.slice\(0,7\) === mk\)/.test(acc) && /const t = u\.saleNet\(s\)/.test(acc), 'الحسابات: مبيعات الشهر بوقت الفاتورة الفعلي (مفيش فاتورة في شهرين) وبالصافي');
-ok(/Promise\.all\(ks\.slice\(i, i\+6\)\.map\(k=> u\.loadDay\(k\)\)\)/.test(rep), 'التقارير: الأيام بتتحمّل 6 مع بعض (مش يوم ورا يوم)');
+ok(/Promise\.all\(ks\.slice\(i, i\+6\)\.map\(k=> u\.loadDay\(k(, \{ fast:true \})?\)\)\)/.test(rep), 'التقارير: الأيام بتتحمّل 6 مع بعض (مش يوم ورا يوم)');
 console.log(`\n${fail ? '❌' : '✅'} office2 bizday v15: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

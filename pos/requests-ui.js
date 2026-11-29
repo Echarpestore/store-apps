@@ -362,12 +362,17 @@ function renderRequestsScreen(){
 
   let rows = _reqCache.slice();
   if(scope === 'mine') rows = rows.filter(function(r){ return !r.branch || r.branch === currentBranch; });
-  if(q) rows = rows.filter(function(r){
-    return String(r.text || '').toLowerCase().indexOf(q) >= 0
-        || String(r.name || '').toLowerCase().indexOf(q) >= 0
-        || String(r.phone || '').indexOf(q) >= 0
-        || String(r.barcode || '').toLowerCase().indexOf(q) >= 0;
-  });
+  if(q){
+    const _all = rows;
+    rows = _all.filter(function(r){
+      return String(r.text || '').toLowerCase().indexOf(q) >= 0
+          || String(r.name || '').toLowerCase().indexOf(q) >= 0
+          || String(r.phone || '').indexOf(q) >= 0
+          || String(r.barcode || '').toLowerCase().indexOf(q) >= 0;
+    });
+    /* ⌨️ v794: مفيش نتيجة → نفس الضغطات على اللغة التانية (على الوصف والاسم) */
+    if(!rows.length && typeof kbSwap === 'function'){ const _alt = kbSwap(q); if(_alt) rows = _all.filter(function(r){ return String(r.text || '').toLowerCase().indexOf(_alt) >= 0 || String(r.name || '').toLowerCase().indexOf(_alt) >= 0; }); }
+  }
   rows.sort(function(a, b){
     // الأقدم الأول = الافتراضي: العميلة اللي مستنية من أسبوعين
     // أولى من اللي طلبت امبارح.

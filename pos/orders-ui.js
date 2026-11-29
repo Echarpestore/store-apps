@@ -114,11 +114,16 @@ function ordRows(){
   var scope = (document.getElementById('ordScope') || {}).value || 'mine';
   var rows = _ordCache.slice();
   if(scope === 'mine') rows = rows.filter(function(o){ return o.branch === currentBranch; });
-  if(q) rows = rows.filter(function(o){
-    return String(o.code || '').indexOf(q) >= 0
-        || String(o.phone || '').indexOf(q) >= 0
-        || String(o.name || '').toLowerCase().indexOf(q) >= 0;
-  });
+  if(q){
+    var _all = rows;
+    rows = _all.filter(function(o){
+      return String(o.code || '').indexOf(q) >= 0
+          || String(o.phone || '').indexOf(q) >= 0
+          || String(o.name || '').toLowerCase().indexOf(q) >= 0;
+    });
+    /* ⌨️ v794: مفيش نتيجة → نفس الضغطات على اللغة التانية (على الاسم) */
+    if(!rows.length && typeof kbSwap === 'function'){ var _alt = kbSwap(q); if(_alt) rows = _all.filter(function(o){ return String(o.name || '').toLowerCase().indexOf(_alt) >= 0; }); }
+  }
   /* الجاهز الأول (العميلة واقفة قدامك)، وبعده اللي قرب ينتهي حجزه. */
   var rank = { ready:0, preparing:1, placed:2 };
   rows.sort(function(a,b){

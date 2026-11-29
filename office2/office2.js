@@ -322,21 +322,49 @@ function todayShift(e){ const t0 = caiDayStart(Date.now()); return D.shifts.find
 
 /* ---------- ١ب) صفحة الفرع — مبيعات أي يوم · السجل · الأكثر مبيعًا ---------- */
 let branchDay = null; const dayCache = {};
-async function loadDay(dayKey){
-  if(dayCache[dayKey] && dayCache[dayKey].done) return dayCache[dayKey].rows;
+/* 💾 v21 (29-11): أيام فاتت بتتعرض **فورًا** من النسخة اللي على الجهاز (opt.fast)، وفي نفس اللحظة بتتراجع مع السيرفر
+   في الخلفية — لو في فرق الأرقام بتتصحّح لوحدها. الدقة زي ما هي (السيرفر هو المرجع)، والانتظار راح.
+   النهاردة دايمًا من السيرفر. من غير opt.fast السلوك القديم بالظبط. */
+function dayQueries(from, to){
+  return [ db.collection('pos_test_sales').where('createdAtMs','>=',from).where('createdAtMs','<=',to),
+           db.collection('pos_test_sales').where('createdAt','>=',firebase.firestore.Timestamp.fromMillis(from)).where('createdAt','<=',firebase.firestore.Timestamp.fromMillis(to)) ];
+}
+function dayRowsOf(snaps, from, to){
+  const m = {}; snaps.forEach(s=> s.forEach(d=>{ m[d.id] = Object.assign({ id:d.id }, d.data()); }));
+  // ⚠️ الاستعلامين (وقت الجهاز / وقت السيرفر) ممكن يرجّعوا فاتورة وقتها الفعلي برّه اليوم ده → كانت بتتعد في يومين
+  return Object.values(m).filter(x=>{ const t = saleMs(x); return t >= from && t <= to; });
+}
+async function dayFromServer(dayKey, keepOnFail){
   const { from, to } = bizRange(dayKey);
-  dayCache[dayKey] = dayCache[dayKey] || { rows:[], done:false, loading:true };
   try{
-    const [s1, s2] = await Promise.all([
-      db.collection('pos_test_sales').where('createdAtMs','>=',from).where('createdAtMs','<=',to).get(),
-      db.collection('pos_test_sales').where('createdAt','>=',firebase.firestore.Timestamp.fromMillis(from)).where('createdAt','<=',firebase.firestore.Timestamp.fromMillis(to)).get() ]);
-    const m = {}; s1.forEach(d=>{ m[d.id] = Object.assign({ id:d.id }, d.data()); }); s2.forEach(d=>{ m[d.id] = Object.assign({ id:d.id }, d.data()); });
-    // ⚠️ الاستعلامين (وقت الجهاز / وقت السيرفر) ممكن يرجّعوا فاتورة وقتها الفعلي برّه اليوم ده → كانت بتتعد في يومين
-    const rows = Object.values(m).filter(x=>{ const t = saleMs(x); return t >= from && t <= to; });
-    dayCache[dayKey] = { rows, done: dayKey !== bizKey(Date.now()), loading:false };   // النهاردة بيتحمّل تاني كل مرة
-  }catch(e){ dayCache[dayKey] = { rows:[], done:false, loading:false, err: e && e.code }; }
+    const snaps = await Promise.all(dayQueries(from, to).map(q=> q.get()));
+    const offline = snaps.some(s=> s.metadata && s.metadata.fromCache);
+    const rows = dayRowsOf(snaps, from, to);
+    dayCache[dayKey] = { rows, done: dayKey !== bizKey(Date.now()), loading:false, unverified: offline && keepOnFail ? true : undefined };   // النهاردة بيتحمّل تاني كل مرة
+  }catch(e){
+    if(keepOnFail && dayCache[dayKey] && dayCache[dayKey].rows){ dayCache[dayKey].verifying = false; dayCache[dayKey].unverified = true; }
+    else dayCache[dayKey] = { rows:[], done:false, loading:false, err: e && e.code };
+  }
   return dayCache[dayKey].rows;
 }
+async function loadDay(dayKey, opt){
+  if(dayCache[dayKey] && dayCache[dayKey].done) return dayCache[dayKey].rows;
+  const { from, to } = bizRange(dayKey);
+  if(opt && opt.fast && dayKey !== bizKey(Date.now()) && !(dayCache[dayKey] && dayCache[dayKey].loading)){
+    try{
+      const snaps = await Promise.all(dayQueries(from, to).map(q=> q.get({ source:'cache' })));
+      const rows = dayRowsOf(snaps, from, to);
+      if(rows.length){
+        dayCache[dayKey] = { rows, done:true, loading:false, verifying:true };
+        dayFromServer(dayKey, true).then(render, render);
+        return rows;
+      }
+    }catch(e){}
+  }
+  dayCache[dayKey] = dayCache[dayKey] || { rows:[], done:false, loading:true };
+  return dayFromServer(dayKey, false);
+}
+function daysState(){ let verifying = 0, unverified = 0; Object.keys(dayCache).forEach(k=>{ if(dayCache[k].verifying) verifying++; if(dayCache[k].unverified) unverified++; }); return { verifying, unverified }; }
 function daySales(branch, dayKey){
   const today = bizKey(Date.now());
   if(dayKey === today){ const r = bizRange(today); return D.sales.filter(s=> s.branch===branch && saleMs(s) >= r.from && saleMs(s) <= r.to); }
@@ -792,5 +820,5 @@ function rMore(){
     <div class="hint">Office · v9 · البيانات من نفس القاعدة — أي تعديل هنا بيظهر في sales وOffice فورًا</div>`;
 }
 // 🧰 أدوات مشتركة للموديولات (m-*.js) — نفس الدوال اللي الشاشات الأساسية بتستخدمها
-O2.u = { db, auth, D, DAY, GLOW, esc, n0, hm, hm2min, caiParts, caiKey, caiStamp, caiDayStart, sellerOf, bizDayStart, bizKey, bizRange, bizHour: ()=> BIZ_HOUR, saleNet, gcSoldOf, renderNow, caiMonthRange, caiDow, dayName, AR_DAYS, SHIFT_AR, PAY_AR, sheet, closeSheet, toast, render, head, branches, activeEmps, empById, salesCfg, timeCfg, shiftDefs, brandOf, isSetup, loadDay, dayCache, daySales, saleMs, sumTotal, payBreak, paymentSummaryHtml, topItems, windowSales, invoiceAny, invoiceSheet, siteOf, SH_SITES, openShift, onBreak, go, screen: ()=> screenName, arg: ()=> screenArg };
+O2.u = { db, auth, D, DAY, GLOW, esc, n0, hm, hm2min, caiParts, caiKey, caiStamp, caiDayStart, sellerOf, bizDayStart, bizKey, bizRange, bizHour: ()=> BIZ_HOUR, saleNet, gcSoldOf, renderNow, caiMonthRange, caiDow, dayName, AR_DAYS, SHIFT_AR, PAY_AR, sheet, closeSheet, toast, render, head, branches, activeEmps, empById, salesCfg, timeCfg, shiftDefs, brandOf, isSetup, loadDay, daysState, dayCache, daySales, saleMs, sumTotal, payBreak, paymentSummaryHtml, topItems, windowSales, invoiceAny, invoiceSheet, siteOf, SH_SITES, openShift, onBreak, go, screen: ()=> screenName, arg: ()=> screenArg };
 })();

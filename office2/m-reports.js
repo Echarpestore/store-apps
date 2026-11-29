@@ -22,7 +22,7 @@ async function load30(){
     const today = u.bizKey(Date.now());
     // ⚡ v3: 6 أيام مع بعض بدل يوم ورا يوم (كان 30 طلب متتاليين = انتظار طويل)
     const ks = []; for(let d = 0; d < WIN; d++){ const k = u.bizKey(since + d*DAY + 3600000); if(k !== today) ks.push(k); }
-    for(let i = 0; i < ks.length; i += 6){ await Promise.all(ks.slice(i, i+6).map(k=> u.loadDay(k))); win.progress = Math.min(WIN, i+6); u.render(); }
+    for(let i = 0; i < ks.length; i += 6){ await Promise.all(ks.slice(i, i+6).map(k=> u.loadDay(k, { fast:true }))); win.progress = Math.min(WIN, i+6); u.render(); }
     win.loadedUntil = since;
   }catch(e){ win.err = String(e && (e.code||e.message)); }
   win.loading = false; u.render();
@@ -44,7 +44,7 @@ async function perLoad(){
   if(keys.length > 31){ per.err = 'أقصى فترة 31 يوم في المرة'; u.render(); return; }
   const k = per.from + '|' + per.to; if(per.loading || per.loadedKey === k) { u.render(); return; }
   per.loading = true; per.progress = 0; u.render();
-  try{ const today = u.bizKey(Date.now()); const ks = keys.filter(key=> key !== today); for(let i = 0; i < ks.length; i += 6){ await Promise.all(ks.slice(i, i+6).map(key=> u.loadDay(key))); per.progress = Math.min(keys.length, i+6); u.render(); } per.loadedKey = k; }
+  try{ const today = u.bizKey(Date.now()); const ks = keys.filter(key=> key !== today); for(let i = 0; i < ks.length; i += 6){ await Promise.all(ks.slice(i, i+6).map(key=> u.loadDay(key, { fast:true }))); per.progress = Math.min(keys.length, i+6); u.render(); } per.loadedKey = k; }
   catch(e){ per.err = String(e && (e.code||e.message)); }
   per.loading = false; u.render();
 }
@@ -253,7 +253,10 @@ function render(){
   u.head('📊 التقارير', win.loading ? 'بيقرا ' + WIN + ' يوم… ' + win.progress + '/' + WIN : 'مبيعات · الأكثر مبيعًا · فرص الزيادة · التطبيق · التقييمات');
   const seg = `<div class="seg full" style="flex-wrap:wrap">${TABS.map(([k,t])=>`<button class="${view===k?'on':''}" onclick="O2.reports.view('${k}')">${t}</button>`).join('')}</div>`;
   if(win.err) return seg + `<div class="card full"><b style="color:var(--bad)">تعذر التحميل: ${u.esc(win.err)}</b></div>`;
-  return seg + ({ period:rPeriod, top:rTop, growth:rGrowth, activity:rActivity, rated:rRated }[view] || rPeriod)();
+  /* 💾 الأيام اللي فاتت بتتعرض من نسخة الجهاز فورًا وبتتراجع مع السيرفر في الخلفية — بنقول ده بصراحة */
+  const ds = u.daysState ? u.daysState() : { verifying:0, unverified:0 };
+  const note = ds.verifying ? `<div class="hint full" id="repVerify">⏳ الأرقام من النسخة اللي على الجهاز — بيراجع ${ds.verifying} يوم مع السيرفر…</div>` : (ds.unverified ? `<div class="alert w full" style="cursor:default">⚠️ ${ds.unverified} يوم من النسخة اللي على الجهاز (مفيش اتصال بالسيرفر) — الأرقام ممكن تكون ناقصة</div>` : '');
+  return seg + note + ({ period:rPeriod, top:rTop, growth:rGrowth, activity:rActivity, rated:rRated }[view] || rPeriod)();
 }
 O2.reports = {
   view(v){ view = v; u.render(); },

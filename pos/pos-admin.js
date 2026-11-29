@@ -196,9 +196,12 @@ function renderInventoryList(){
   const _bp = (typeof barcodePrefix === 'function') ? barcodePrefix
             : (bc, qq)=> String(bc||'').toLowerCase().startsWith(String(qq||'').toLowerCase());
 
+  /* ⌨️ v794: مفيش ولا صنف طابق اللي اتكتب → جرّب نفس الضغطات على اللغة التانية (على الاسم بس، مش الكود) */
+  let _qn = q, _kbUsed = false;
+  if(q && typeof kbSwap === 'function'){ const _alt = kbSwap(q); if(_alt && !allInventory.some(it=> inventoryItemInBranch(it, currentBranch) && (_sm(it.name, q) || _bp(it.barcode, q)))){ _qn = _alt; _kbUsed = true; } }
   let items = allInventory.filter(it=>{
     if(!inventoryItemInBranch(it, currentBranch)) return false;
-    if(q && !(_sm(it.name, q) || _bp(it.barcode, q))) return false;
+    if(q && !(_sm(it.name, _qn) || (!_kbUsed && _bp(it.barcode, q)))) return false;
     const isLow = (it.minStock??0) > 0 && branchQty(it) <= it.minStock;
     const isOut = it.status==='outofstock' || branchQty(it) <= 0;
     if(filter==='low') return isLow && it.status!=='hidden';
