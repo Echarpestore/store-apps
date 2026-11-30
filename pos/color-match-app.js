@@ -97,10 +97,12 @@ function draw(){
   if(S.step === 'intro'){
     bar(0.04);
     body('<div class="cm-h">أنهي ألوان تليق عليكي؟</div><p class="cm-p">كل بشرة ليها ألوان بتنوّرها وألوان بتطفيها. جاوبي ٤ أسئلة سريعة ونقولّك ألوانك ونوريكي قطع بيها.</p>'
-      + '<button class="cm-opt main" type="button" onclick="ColorMatchApp.photo()">📷 ابدئي بصورة لوشّك<small>أدق شوية — الصورة بتفضل على موبايلك ومبتترفعش</small></button>'
+      + '<button class="cm-opt main" type="button" onclick="ColorMatchApp.photo()">📷 صوّري وشّك دلوقتي<small>أدق شوية — الصورة بتفضل على موبايلك ومبتترفعش</small></button>'
+      + '<button class="cm-opt" type="button" style="text-align:center" onclick="ColorMatchApp.photo(1)">🖼️ اختاري صورة من الموبايل</button>'
       + '<button class="cm-opt" type="button" style="text-align:center" onclick="ColorMatchApp.quiz()">جاوبي الأسئلة بس</button>'
-      + '<input type="file" id="cmFile" accept="image/*" capture="user" hidden>');
-    var f = document.getElementById('cmFile'); if(f) f.onchange = function(){ if(f.files && f.files[0]) loadPhoto(f.files[0]); };
+      + '<input type="file" id="cmFile" accept="image/*" capture="user" hidden>'
+      + '<input type="file" id="cmGal" accept="image/*" hidden>');
+    ['cmFile', 'cmGal'].forEach(function(id){ var f = document.getElementById(id); if(f) f.onchange = function(){ if(f.files && f.files[0]) loadPhoto(f.files[0]); }; });
   }else if(S.step === 'photo'){
     bar(0.15);
     body('<div class="cm-h">دوسي على خدّك في الصورة</div><p class="cm-p">مكان فيه نور ومن غير ضل أو مكياج تقيل.</p>'
@@ -160,7 +162,7 @@ function paint(){
     }
   };
 }
-function photo(){ var f = document.getElementById('cmFile'); if(f){ f.value = ''; f.click(); } else quiz(); }
+function photo(gallery){ var f = document.getElementById(gallery ? 'cmGal' : 'cmFile'); if(f){ f.value = ''; f.click(); } else quiz(); }
 function skipPhoto(){ S.skin = null; S.rgb = null; quiz(); }
 function quiz(){ IMG = null; S.step = 'quiz'; S.qi = 0; draw(); }
 function back(){ if(S.qi > 0){ S.qi--; draw(); } }

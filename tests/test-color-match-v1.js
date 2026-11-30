@@ -79,7 +79,7 @@ function app(store, opts) {
 }
 let st = {}, a = app(st);
 assert(/اعرفي ألوانك/.test(a.A.homeHtml()) && /ColorMatchApp\.open\(\)/.test(a.A.homeHtml()), 'قبل الاختبار: كارت «اعرفي ألوانك»');
-a.A.open(); assert(a.A.isOpen() && /ابدئي بصورة/.test(a.els.cmBd._h) && /مبتترفعش/.test(a.els.cmBd._h), 'البداية: صورة اختيارية ومكتوب إنها مبتترفعش');
+a.A.open(); assert(a.A.isOpen() && /صوّري وشّك/.test(a.els.cmBd._h) && /اختاري صورة من الموبايل/.test(a.els.cmBd._h) && /id="cmGal" accept="image\/\*" hidden/.test(a.els.cmBd._h) && /مبتترفعش/.test(a.els.cmBd._h), 'البداية: صورة اختيارية ومكتوب إنها مبتترفعش');
 a.A.quiz(); assert(/سؤال 1 من 4/.test(a.els.cmBd._h), 'الأسئلة ٤');
 a.A.answer('zzz'); assert(/سؤال 1 من 4/.test(a.els.cmBd._h), 'إجابة مش من الاختيارات بتتجاهل (سلبي)');
 a.A.answer('green'); a.A.answer('gold'); a.A.back(); assert(/سؤال 2 من 4/.test(a.els.cmBd._h), 'رجوع للسؤال اللي فات');
