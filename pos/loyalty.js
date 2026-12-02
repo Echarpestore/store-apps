@@ -109,6 +109,22 @@ async function renderLoyaltyScreen(){
         <input id="wl_${brand}_days" type="number" value="${cfg.days||30}" style="width:65px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;">
         <span>يوم</span>
       </div>
+      <div style="border-top:1px dashed var(--border); margin-top:14px; padding-top:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <div style="font-weight:800;">💌 ادعي صاحبتك — ${label}</div>
+          <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
+            <input type="checkbox" id="wl_${brand}_fon" ${cfg.friendOn?'checked':''} style="width:18px; height:18px;"> مفعّلة
+          </label>
+        </div>
+        <p style="color:var(--muted); font-size:12px; margin:0 0 10px;">كل عميلة ليها كود دعوة في التطبيق. صاحبتها الجديدة تكتبه، وأول ما تشتري فاتورة حقيقية الاتنين ياخدوا نقط تلقائي (مرة واحدة لكل صاحبة).</p>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13.5px;">
+          <span>للي دعت:</span><input id="wl_${brand}_fpts" type="number" value="${cfg.friendPts||''}" placeholder="0" style="width:80px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span>نقطة</span>
+          <span>· للصاحبة:</span><input id="wl_${brand}_fnew" type="number" value="${cfg.friendNewPts||''}" placeholder="0" style="width:80px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span>نقطة</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13.5px; margin-top:10px;">
+          <span>حد أدنى لأول فاتورة:</span><input id="wl_${brand}_fmin" type="number" value="${cfg.friendMin||''}" placeholder="0 = أي فاتورة" style="width:110px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span>ج.م</span>
+        </div>
+      </div>
     </div>`;
 
 
@@ -223,7 +239,12 @@ async function saveLoyaltyConfig(){
     minInvoice: parseFloat(document.getElementById('wl_'+brand+'_min').value) || 0,
     days: parseInt(document.getElementById('wl_'+brand+'_days').value) || 30,
     refBonus: parseFloat(document.getElementById('wl_'+brand+'_ref').value) || 0,
-    refMinInvoice: parseFloat(document.getElementById('wl_'+brand+'_refmin').value) || 0
+    refMinInvoice: parseFloat(document.getElementById('wl_'+brand+'_refmin').value) || 0,
+    // 💌 ادعي صاحبتك — النقط بتتمنح من السيرفر بس (friendRef)
+    friendOn: document.getElementById('wl_'+brand+'_fon').checked,
+    friendPts: Math.max(0, parseInt(document.getElementById('wl_'+brand+'_fpts').value) || 0),
+    friendNewPts: Math.max(0, parseInt(document.getElementById('wl_'+brand+'_fnew').value) || 0),
+    friendMin: Math.max(0, parseFloat(document.getElementById('wl_'+brand+'_fmin').value) || 0)
   });
   config.welcome = { echarpe: readWelcome('echarpe'), glow: readWelcome('glow') };
   // 📲 أزرار التواصل — بنطبّع الأرقام ونشيل الفاضي قبل الحفظ
@@ -253,6 +274,9 @@ async function saveLoyaltyConfig(){
     config.tiers = tiers;
   }
   for(const b of ['echarpe','glow']){
+    if(config.welcome[b].friendOn && !(config.welcome[b].friendPts > 0 || config.welcome[b].friendNewPts > 0)){
+      showToast('اكتب نقط «ادعي صاحبتك» لـ ' + (b==='glow'?'Glow':'إيشارب'), 'err'); return;
+    }
     if(config.welcome[b].enabled && config.welcome[b].value <= 0){
       showToast('اكتب قيمة مكافأة الترحيب لـ ' + (b==='glow'?'Glow':'إيشارب'), 'err'); return;
     }

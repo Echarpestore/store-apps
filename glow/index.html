@@ -36,6 +36,8 @@
 <script src="../pos/stories-app.js?v=8"></script>
 <script src="../pos/color-match-core.js?v=1"></script>
 <script src="../pos/color-match-app.js?v=2"></script>
+<script src="../pos/friend-ref-app.js?v=1"></script>
+<script src="../pos/fav-app.js?v=1"></script>
 <!-- 🌐 محرك اللغتين — نفس ملف تطبيق إيشارب بالظبط. لازم **قبل** أي
      رسم عشان الشاشة متبدأش عربي وتقلب قدام العميلة (ومضة اللغة). -->
 <script src="../pos/i18n-core.js"></script>
@@ -381,6 +383,11 @@
   /* ===== المنتجات ===== */
   .prod-grid{display:grid; grid-template-columns:1fr 1fr; gap:13px;}
   .prod{background:var(--white); border:1.5px solid var(--line); border-radius:18px; padding:14px 14px 15px; position:relative;}
+  .prod .fav-h{top:20px; inset-inline-start:20px;}
+  .sd-head .fav-h{margin-inline-start:auto;}
+  .fav-chips{display:flex; gap:8px; margin:0 0 12px;}
+  .fav-chips button{border:1.5px solid var(--line); background:var(--white); border-radius:999px; padding:8px 14px; font:inherit; font-size:13px; font-weight:800; color:inherit; cursor:pointer;}
+  .fav-chips button.on{background:var(--ink,#111); border-color:var(--ink,#111); color:#fff;}
   .prod .pname{font-weight:800; font-size:14.5px; line-height:1.4; min-height:40px;}
   .prod .pmeta{font-size:12px; color:var(--muted); font-weight:600; margin-top:4px; min-height:17px;}
   .prod .pprice{margin-top:10px; font-weight:800; font-size:17px; color:var(--pink-deep);}
@@ -2039,6 +2046,7 @@ function renderCard(){
     '</div>'+
     wfBannerHtml()+
     cmHomeHtml()+
+    frHomeHtml()+
     (window.StoriesApp ? StoriesApp.storiesHtml() : '')+
     (window.StoriesApp ? StoriesApp.homeHtml() : '')+
 
@@ -2076,6 +2084,34 @@ function cmHomeHtml(){
     openItem: function(id){ if(typeof shopOpenItem === 'function') shopOpenItem(id); },
     rerender: function(){ if(currentTab === 'card') renderCard(); } }); }
   return ColorMatchApp.homeHtml();
+}
+
+/* 💌 ادعي صاحبتك — الكود والنقط من السيرفر (friendRef). مقفول لحد ما المالك يفتحه من الكاشير. */
+/* ♥ المفضلة — على الجهاز لكل عميلة (fav-app.js) */
+var _favPhone = null, _shopFavOnly = false;
+function favReady(){
+  if(!window.Fav || !currentCustomer || !currentCustomer.phone) return false;
+  if(_favPhone !== String(currentCustomer.phone)){
+    _favPhone = String(currentCustomer.phone);
+    Fav.init({ brand: CATALOG_BRAND, phone: _favPhone, onChange: function(k, on){
+      if(on) showToast('اتحفظت في المفضلة ♥');
+      if(currentTab === 'shop' && !_shopOpenItem) renderShop();
+    } });
+  }
+  return true;
+}
+function shopFavOnly(v){ _shopFavOnly = !!v; renderShop(); }
+window.shopFavOnly = shopFavOnly;
+var _frInit = false;
+function frHomeHtml(){
+  if(!window.FriendRef || !currentCustomer) return '';
+  if(!_frInit){ _frInit = true; FriendRef.init({ brand: CATALOG_BRAND, brandName: 'Glow', appUrl: 'https://www.echarpe.store/glow/',
+    call: function(action, data){ return fbApp.functions('us-central1').httpsCallable('friendRef')(Object.assign({ action: action, brand: CATALOG_BRAND }, data || {})).then(function(r){ return r.data || {}; }); },
+    getCfg: function(){ return ((loyaltyCfg || {}).welcome || {})[CATALOG_BRAND] || {}; },
+    getCustomer: function(){ return currentCustomer; },
+    toast: function(m, bad){ showToast(m, bad); },
+    rerender: function(){ if(currentTab === 'card') renderCard(); } }); }
+  return FriendRef.homeHtml();
 }
 
 /* 🤍 الجمعة البيضاء في Glow — من الخميس 26 للأحد 29 نوفمبر 2026 (القاهرة). بانر بنفس تصميم إيشارب
@@ -2501,6 +2537,7 @@ function shopFunnelTrack(stage,product,extra){
 window.shopFunnelTrack=shopFunnelTrack;
 function shopAdd(bc, d){
   bc = String(bc);
+  _cartWasFull = Object.keys(_shopCart || {}).length > 0;   // 🛍️ للتعليم لو السلة فضيت (cartEmptyMark)
   var n = shopQty(bc) + (Number(d) || 0);
   if(n <= 0) delete _shopCart[bc]; else _shopCart[bc] = n;
   if(Number(d)>0) shopFunnelTrack('cart',shopFunnelProduct(bc),{funnelCartQty:n});
@@ -2514,7 +2551,17 @@ function shopAdd(bc, d){
    وتفضل السلة "فاضية" من غير أي سبب واضح للعميلة. دلوقتي بتتحفظ لكل
    رقم تليفون لوحده (مش رقمين يشوفوا سلة بعض على نفس الجهاز). */
 var CART_LS_PREFIX = 'glow_cart_v1_';
+/* 🛍️ السلة فضيت ← نعلّم المحادثة عشان تذكير السلة (rateVisitPush) ميتبعتش على سلة فاضية */
+var _cartWasFull = false;
+function cartEmptyMark(){
+  var full = Object.keys(_shopCart || {}).length > 0;
+  if(_cartWasFull && !full && currentCustomer && currentCustomer.phone){
+    try{ db.collection(COL_CHAT).doc(CHAT_DOC_PREFIX + String(currentCustomer.phone)).set({ funnelLastAction: 'cart_empty' }, { merge: true }).catch(function(){}); }catch(e){}
+  }
+  _cartWasFull = full;
+}
 function cartSave(){
+  try{ cartEmptyMark(); }catch(e){}
   try{
     if(!currentCustomer || !currentCustomer.phone) return;
     localStorage.setItem(CART_LS_PREFIX + currentCustomer.phone,
@@ -2698,7 +2745,7 @@ function renderShopDetail(){
 
   el.innerHTML =
     '<div class="sd-head"><button class="sd-x" onclick="shopCloseItem()">✕</button>'
-      + '<b>' + esc(p.name || 'منتج') + '</b></div>'
+      + '<b>' + esc(p.name || 'منتج') + '</b>' + (favReady() ? Fav.heart(String(p.barcode), 'inline') : '') + '</div>'
     + '<div class="sd-imgwrap">'
       + (imgs.length
           ? '<img class="sd-img" src="' + esc(imgs[_shopImgIdx]) + '" alt="">'
@@ -2864,9 +2911,15 @@ function renderShop(){
   }
 
   var items = shopItems();
+  /* ♥ المفضلة */
+  var favN = favReady() ? items.filter(function(p){ return Fav.has(String(p.barcode)); }).length : 0;
+  if(!favN) _shopFavOnly = false;
+  if(_shopFavOnly) items = items.filter(function(p){ return Fav.has(String(p.barcode)); });
   var head = '<div class="sec-h">اطلبي <span class="em">أونلاين</span></div>'
     + '<div style="font-size:12.5px; line-height:1.9; opacity:.85; margin-bottom:12px;">'
-    + 'اختاري اللي عايزاه، وحدّدي الفرع اللي هتستلمي منه. بنحجزلك ٢٤ ساعة.</div>';
+    + 'اختاري اللي عايزاه، وحدّدي الفرع اللي هتستلمي منه. بنحجزلك ٢٤ ساعة.</div>'
+    + (favN ? '<div class="fav-chips"><button class="' + (_shopFavOnly ? '' : 'on') + '" onclick="shopFavOnly(false)">الكل</button>'
+      + '<button class="' + (_shopFavOnly ? 'on' : '') + '" onclick="shopFavOnly(true)">♥ المفضلة · ' + favN + '</button></div>' : '');
 
   if(!items.length){
     // 🛍️ السلة **مش** بتتعرض في شاشة التصفّح — مكانها الوحيد أيقونة
@@ -2882,6 +2935,7 @@ function renderShop(){
        ⚠️ زراير الكمية جوّه بتوقف الانتشار، وإلا كل زيادة كمية
           بتفتح الصفحة كمان. */
     return '<div class="prod" onclick="shopOpenItem(\'' + esc(bc) + '\')" style="cursor:pointer;">'
+      + (favReady() ? Fav.heart(bc) : '')
       + (p.img ? '<img src="' + esc(p.img) + '" alt="">' : '<div class="ph">🧕</div>')
       + '<div class="pn">' + esc(p.name || 'منتج') + '</div>'
       + (p.desc ? '<div class="pd">' + esc(p.desc) + '</div>' : '')
@@ -4198,7 +4252,9 @@ window.chatCleanup = chatCleanup;
       if(inv && /^[A-Za-z0-9-]+$/.test(inv)){ if(typeof switchTab === 'function') switchTab('invoices'); openInvoiceByCode(inv); }
       else if(go === 'credit'){ if(typeof switchTab === 'function') switchTab('account'); openCreditStatement(); }
       else if(go === 'points'){ if(typeof switchTab === 'function') switchTab('card'); }
-      else if(go === 'offers'){ if(typeof switchTab === 'function') switchTab('offers'); }   /* 🎁 إشعار المكافأة */
+      else if(go === 'offers'){ if(typeof switchTab === 'function') switchTab('offers'); }
+      else if(go === 'cart'){ if(typeof openQuickCheckout === 'function') openQuickCheckout(); }   /* 🛍️ تذكير السلة */
+      else if(go === 'friends'){ if(typeof switchTab === 'function') switchTab('card'); if(window.FriendRef){ frHomeHtml(); FriendRef.open(); } }   /* 💌 ادعي صاحبتك */   /* 🎁 إشعار المكافأة */
       else if(go === 'code'){ if(window.crFetchCode) crFetchCode(true); }                          /* 🔐 إشعار كود الرصيد */
     }catch(e){ console.warn('deep link', e); }
     try{ q.delete('inv'); q.delete('go'); var rest = q.toString(); history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')); }catch(e){}
