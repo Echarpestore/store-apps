@@ -357,6 +357,10 @@ exports.onSaleForReferral = onDocumentCreated("pos_test_sales/{saleId}", async (
       if (_n) await sendNotice({ db, messaging: getMessaging() }, sale.customerPhone, _n);
     } catch (e) { console.error("points notice", e && e.message); }
 
+    // 🌱 «ادعي صاحبتك» — أول شراء للصاحبة = نقط للاتنين (friendRef.js). معزول: أي خطأ مايوقفش الباقي.
+    try { await require("./friendRef").grantOnSale(sale, event.params.saleId); }
+    catch (e) { console.error("friend ref grant", e && e.message); }
+
     const total = Number(sale.total) || 0;
     if (total <= 0) return;   // مرتجعات/أصفار لا تفعّل
 
@@ -819,6 +823,9 @@ exports.rateVisitPush = onSchedule(
   { schedule: "every 5 minutes", timeZone: "Africa/Cairo" },
   async () => {
     const now = Date.now();
+    // 🛍️ تذكير السلة (friendRef.js) — أول ٥ دقايق من كل ساعة بس، ومعزول عن إشعار التقييم.
+    try { await require("./friendRef").cartReminders(now); }
+    catch (e) { console.warn("cart reminders", e && e.message); }
     const from = now - RATE_WINDOW_MIN * 60000;
     const to = now - RATE_AFTER_MIN * 60000;
     const snap = await db
@@ -1137,3 +1144,8 @@ Object.assign(exports, require("./loyaltyAuth"));
 Object.assign(exports, require("./customerStats"));
 
 Object.assign(exports, require("./paymobProbe"));
+
+// 🌱 «ادعي صاحبتك» (02-12-2026) — دالة واحدة جديدة. منح النقط وتذكير السلة جوّه
+//    onSaleForReferral و rateVisitPush (مش دوال جديدة). النشر:
+//    firebase deploy --only functions:friendRef,functions:onSaleForReferral,functions:rateVisitPush
+exports.friendRef = require("./friendRef").friendRef;

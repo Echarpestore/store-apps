@@ -21,7 +21,7 @@ const FILES = [
   'glow/index.html', 'glow/manifest.json', 'glow/privacy.html', 'glow/delete-account.html',
   'glow/icon-192.png', 'glow/icon-512.png', 'glow/icon-maskable-512.png', 'glow/instapay-qr.png',
   'pos/chat-core.js', 'pos/color-match-app.js', 'pos/color-match-core.js', 'pos/i18n-core.js', 'pos/orders-core.js',
-  'pos/stories-app.js', 'pos/tiers-core.js', 'pos/video-shop-core.js',
+  'pos/stories-app.js', 'pos/tiers-core.js', 'pos/video-shop-core.js', 'pos/friend-ref-app.js', 'pos/fav-app.js',
   // «غرفة القياس» opens ../atelier/?embed=1 inside the echarpe app.
   'atelier/index.html', 'atelier/atelier-core.js', 'atelier/atelier.js', 'atelier/atelier.css', 'atelier/theme.css',
   'atelier/i18n.js', 'atelier/chat.js', 'atelier/marketing.js',

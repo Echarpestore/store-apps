@@ -652,6 +652,11 @@ service cloud.firestore {
     match /credit_otp/{id}  { allow read, write: if false; }
     match /credit_keys/{id} { allow read, write: if false; }
 
+    // 💌 ادعي صاحبتك (02-12-2026) — الأكواد والدعوات بيكتبها السيرفر بس (friendRef / onSaleForReferral).
+    //    العميلة بتشوف كودها وحالتها من الدالة نفسها، مش من هنا. Office يقدر يقرا.
+    match /friend_codes/{code} { allow read: if isStaff(); allow write: if false; }
+    match /friend_refs/{id}    { allow read: if isStaff(); allow write: if false; }
+
     match /{document=**} {
       allow read, write: if false;
     }
