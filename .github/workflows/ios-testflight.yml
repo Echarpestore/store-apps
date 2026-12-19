@@ -7,9 +7,9 @@
 #   APPLE_TEAM_ID                     10-char Team ID (developer.apple.com → Membership)
 #   ASC_KEY_ID                        App Store Connect API key ID (role: Admin)
 #   ASC_ISSUER_ID                     App Store Connect issuer ID
-#   ASC_KEY_P8_B64                    base64 of AuthKey_<KEY_ID>.p8
-#   ECHARPE_GOOGLESERVICE_PLIST_B64   base64 of echarpe GoogleService-Info.plist
-#   GLOW_GOOGLESERVICE_PLIST_B64      base64 of Glow GoogleService-Info.plist
+#   ASC_KEY_P8_B64                    AuthKey_<KEY_ID>.p8 — paste the file text as is (base64 also works)
+#   ECHARPE_GOOGLESERVICE_PLIST_B64   echarpe GoogleService-Info.plist — file text as is (or base64)
+#   GLOW_GOOGLESERVICE_PLIST_B64      Glow GoogleService-Info.plist — file text as is (or base64)
 name: iOS → TestFlight
 on:
   workflow_dispatch:
@@ -79,7 +79,8 @@ jobs:
         run: |
           if [ "$APP" = glow ]; then B64="$GLOW_PLIST"; else B64="$ECHARPE_PLIST"; fi
           [ -n "$B64" ] || { echo "::error::GoogleService plist secret for $APP is missing"; exit 1; }
-          echo "$B64" | base64 --decode > "$RUNNER_TEMP/gs.plist"
+          # النص زي ما هو من الملف، أو base64
+          if printf '%s' "$B64" | grep -q '<plist'; then printf '%s\n' "$B64" > "$RUNNER_TEMP/gs.plist"; else echo "$B64" | base64 --decode > "$RUNNER_TEMP/gs.plist"; fi
           node scripts/install-firebase.mjs "$APP" ios "$RUNNER_TEMP/gs.plist"
 
       - name: Capacitor sync (iOS)
@@ -91,7 +92,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
         run: |
-          echo "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          if printf '%s' "$ASC_KEY_P8_B64" | grep -q 'BEGIN PRIVATE KEY'; then printf '%s\n' "$ASC_KEY_P8_B64" > "$RUNNER_TEMP/AuthKey.p8"; else echo "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"; fi
           chmod 600 "$RUNNER_TEMP/AuthKey.p8"
 
       - name: Archive
