@@ -95,23 +95,57 @@ jobs:
           if printf '%s' "$ASC_KEY_P8_B64" | grep -q 'BEGIN PRIVATE KEY'; then printf '%s\n' "$ASC_KEY_P8_B64" > "$RUNNER_TEMP/AuthKey.p8"; else echo "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"; fi
           chmod 600 "$RUNNER_TEMP/AuthKey.p8"
 
-      - name: Archive
+      - name: Signing (temporary App Store certificate + profile)
         env:
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          MV: ${{ inputs.version }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          # الفريق مالوش أجهزة متسجّلة، فالتوقيع التلقائي (Development) مش هينفع — بنوقّع يدوي بـ App Store
+          node scripts/ios-signing.mjs setup "$APP"
+          S="$RUNNER_TEMP/signing/signing.json"
+          P12=$(node -p "require('$S').p12"); PASS=$(node -p "require('$S').p12pass")
+          UUID=$(node -p "require('$S').profileUuid"); NAME=$(node -p "require('$S').profileName")
+          echo "::add-mask::$PASS"
+          KC="$RUNNER_TEMP/ci.keychain-db"; KCP=$(openssl rand -hex 12); echo "::add-mask::$KCP"
+          security create-keychain -p "$KCP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCP" "$KC"
+          security import "$P12" -k "$KC" -P "$PASS" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp "$RUNNER_TEMP/signing/app.mobileprovision" "$d/$UUID.mobileprovision"
+          done
+          echo "PROFILE_NAME=$NAME" >> "$GITHUB_ENV"
+          # التوقيع اليدوي على تارجت التطبيق بس (مش على باكدجات SPM)
+          python3 - "apps/$APP/ios/App/App.xcodeproj/project.pbxproj" "$NAME" "${{ secrets.APPLE_TEAM_ID }}" <<'PY'
+          import re, sys
+          p, name, team = sys.argv[1:]
+          s = open(p).read()
+          def fix(m):
+              b = m.group(0)
+              if 'CODE_SIGN_ENTITLEMENTS = App/App.entitlements;' not in b: return b
+              b = b.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;')
+              return b.replace('buildSettings = {', 'buildSettings = {\n\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";\n\t\t\t\t"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";\n\t\t\t\tDEVELOPMENT_TEAM = %s;\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "%s";' % (team, name), 1)
+          s2 = re.sub(r'/\* Release \*/ = \{\s*isa = XCBuildConfiguration;.*?name = Release;', fix, s, flags=re.S)
+          assert s2 != s and s2.count('PROVISIONING_PROFILE_SPECIFIER') == 1, 'App Release config not patched'
+          open(p, 'w').write(s2)
+          print('signing: App target Release → Manual / Apple Distribution /', name)
+          PY
+
+      - name: Archive
+        env:
+          MV: ${{ inputs.version || '1.0' }}
         run: |
           set -o pipefail
           xcodebuild -project "apps/$APP/ios/App/App.xcodeproj" -scheme App \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MV" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 80
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MV" > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E "error:|warning: .*sign" "$RUNNER_TEMP/archive.log" | head -20 | sed 's/^/::error::/'; tail -n 80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          tail -n 15 "$RUNNER_TEMP/archive.log"
 
       - name: Export and upload to TestFlight
         env:
@@ -120,6 +154,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail
+          BUNDLE=$(node -p "require('./apps.config.json')['$APP'].appId")
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -127,7 +162,9 @@ jobs:
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>$TEAM</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>$BUNDLE</key><string>$PROFILE_NAME</string></dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
             <key>uploadSymbols</key><true/>
           </dict></plist>
@@ -135,11 +172,22 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 60
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$RUNNER_TEMP/export.log" 2>&1 \
+            || { grep -E "error|Error" "$RUNNER_TEMP/export.log" | head -20 | sed 's/^/::error::/'; tail -n 60 "$RUNNER_TEMP/export.log"; exit 1; }
+          tail -n 20 "$RUNNER_TEMP/export.log"
           echo "Uploaded $APP build $BUILD_NUMBER to App Store Connect. It appears in TestFlight after Apple processing (~10–30 min)."
+
+      - name: Remove temporary signing
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: |
+          node scripts/ios-signing.mjs cleanup || true
+          security delete-keychain "$RUNNER_TEMP/ci.keychain-db" 2>/dev/null || true
 
       - name: Remove key
         if: always()
