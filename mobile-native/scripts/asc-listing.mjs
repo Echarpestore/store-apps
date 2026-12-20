@@ -85,7 +85,15 @@ async function run(app) {
       if (typeof val === 'boolean' || /^(gambling|unrestrictedWebAccess|lootBox|messagingAndChat|userGeneratedContent|advertising|ageAssurance|parentalControls|healthOrWellnessTopics|seventeenPlus)$/.test(k)) attributes[k] = false;
       else attributes[k] = 'NONE';
     }
-    await api('PATCH', `/v1/ageRatingDeclarations/${d.id}`, { data: { type: 'ageRatingDeclarations', id: d.id, attributes } });
+    // Apple بتضيف أسئلة جديدة كل شوية — لو نوع إجابة غلط بنصلّحه من رسالة الخطأ ونعيد
+    for (let tries = 0; ; tries++) {
+      try { await api('PATCH', `/v1/ageRatingDeclarations/${d.id}`, { data: { type: 'ageRatingDeclarations', id: d.id, attributes } }); break; }
+      catch (e) {
+        const fixes = [...e.message.matchAll(/attribute '([A-Za-z]+)'\. Expected a (BOOLEAN|STRING)/g)];
+        if (!fixes.length || tries > 3) throw e;
+        for (const [, k, t] of fixes) attributes[k] = t === 'BOOLEAN' ? false : 'NONE';
+      }
+    }
     return Object.keys(attributes).length + ' answers';
   });
 
