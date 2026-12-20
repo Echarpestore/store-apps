@@ -1,0 +1,26 @@
+{
+  "echarpe": {
+    "name": "echarpe — إيشارب",
+    "subtitle": "طرح ونادي عملاء وتجربة بالصور",
+    "privacyPolicyUrl": "https://www.echarpe.store/loyalty/privacy.html",
+    "keywords": "طرح,طرحة,حجاب,ايشارب,إيشارب,شيفون,لينن,كينار,نقاط,عروض,تسوق,موضة,محجبات,ستايل,ألوان,مصر",
+    "promotionalText": "جديد: اعرفي الألوان اللي بتليق عليكِ، واطلبي الطرحة من الفيديو مباشرة — والدفع عند الاستلام أو من الفرع.",
+    "description": "تطبيق إيشارب بيجمع التسوق ونادي العملاء في مكان واحد.\n\n• نقاطك وكودك للكاشير: اعرضي الكود في أي فرع واجمعي نقاط مع كل شراء.\n• المجموعة كلها بألوانها: صور القماش نفسه والسعر على طول.\n• ألوانك: أسئلة بسيطة (وصورة لو حبيتي — بتتحلل على موبايلك) تقولك الألوان اللي بتليق عليكِ.\n• اطلبي من الفيديو: شوفي الطرحة في فيديو والمس عليها عشان تطلبيها بلونها.\n• جرّبي الطرحة على صورتك بالذكاء الاصطناعي — بعد موافقتك بس، والنتيجة تقريبية.\n• شات مع ستايلستك: بترشّحلك وتضيف الطرحة لسلتك.\n• استلام من الفرع (الرحاب · مدينتي · سيتي سنتر) أو توصيل للبيت.\n• إشعارات العروض وحالة طلبك (اختياري).\n• تقدري تحذفي حسابك وبياناتك من جوه التطبيق في أي وقت.\n\nالتطبيق محتاج إنترنت. النقاط والعروض حسب شروط المحل.",
+    "supportUrl": "https://www.echarpe.store/atelier/",
+    "marketingUrl": "https://www.echarpe.store/",
+    "copyright": "2026 echarpe",
+    "reviewNotes": "This is the customer club app of echarpe, a scarf store with branches in Egypt.\nIt sells physical goods only; payment is cash on delivery or at the branch (no in-app digital goods).\n\nSign in: enter the demo phone number, then the 4-digit PIN from the \"Sign-in\" fields above.\n\nFeatures to review:\n- Home: membership card, points and the barcode shown to the cashier.\n- Shop: browse products, add to cart, choose branch pickup or home delivery.\n- \"ألوانك\" (Your colours): a short quiz; an optional photo is analysed on the device only.\n- Video: tap a product chip on a video to order it through the chat.\n- Try-on: before any photo is sent, the app asks for explicit permission and names the\n  AI provider (Google Gemini). Cancelling sends nothing. Consent can be revoked in Account.\n- Chat with the store team (staff only, no user-to-user content).\n- Push notifications are optional and asked for only after sign-in.\n- Account deletion: Account tab → \"حذف حسابي وبياناتي\" → confirm with the PIN.\n  Web: https://www.echarpe.store/loyalty/delete-account.html\n\nNative features: push notifications (APNs), camera/photo picker, native share sheet,\nhaptics, and local storage of the try-on cache, which is cleared on logout."
+  },
+  "glow": {
+    "name": "Glow — نادي العملاء",
+    "subtitle": "نقاطك وطلباتك وتجربة الطرح",
+    "privacyPolicyUrl": "https://www.echarpe.store/glow/privacy.html",
+    "keywords": "طرح,طرحة,حجاب,جلو,نقاط,مكافآت,عروض,تسوق,موضة,محجبات,ستايل,ألوان,كارت,فواتير,مصر",
+    "promotionalText": "كارت Glow معاكِ دايمًا: نقاطك ورصيد مكافآتك وكودك للكاشير — وجرّبي الطرحة على صورتك قبل ما تطلبي.",
+    "description": "Glow هو كارت نادي العملاء بتاعك على الموبايل.\n\n• كارت العضوية وكودك للكاشير ونقاطك ورصيد مكافآتك.\n• كل فواتيرك ومشترياتك في مكان واحد.\n• تصفّحي المنتجات وجهّزي سلتك: استلام من الفرع أو توصيل للبيت.\n• ألوانك: اعرفي الألوان اللي بتليق عليكِ.\n• جرّبي الطرحة على صورتك بالذكاء الاصطناعي — بعد موافقتك بس، والنتيجة تقريبية.\n• شات مع الفريق وتقييم زيارتك.\n• إشعارات العروض (اختياري).\n• حذف الحساب من جوه التطبيق في أي وقت.\n\nالتطبيق محتاج إنترنت. المكافآت والعروض حسب شروط المحل.",
+    "supportUrl": "https://www.echarpe.store/atelier/",
+    "marketingUrl": "https://www.echarpe.store/",
+    "copyright": "2026 echarpe",
+    "reviewNotes": "This is Glow, the customer club app of echarpe, a scarf store with branches in Egypt.\nIt sells physical goods only; payment is cash on delivery or at the branch (no in-app digital goods).\n\nSign in: enter the demo phone number, then the 4-digit PIN from the \"Sign-in\" fields above.\n\nFeatures to review:\n- Home: membership card, points and the barcode shown to the cashier.\n- Shop: browse products, add to cart, choose branch pickup or home delivery.\n- \"ألوانك\" (Your colours): a short quiz; an optional photo is analysed on the device only.\n- Video: tap a product chip on a video to order it through the chat.\n- Try-on: before any photo is sent, the app asks for explicit permission and names the\n  AI provider (Google Gemini). Cancelling sends nothing. Consent can be revoked in Account.\n- Chat with the store team (staff only, no user-to-user content).\n- Push notifications are optional and asked for only after sign-in.\n- Account deletion: Account tab → \"حذف حسابي وبياناتي\" → confirm with the PIN.\n  Web: https://www.echarpe.store/glow/delete-account.html\n\nNative features: push notifications (APNs), camera/photo picker, native share sheet,\nhaptics, and local storage of the try-on cache, which is cleared on logout."
+  }
+}

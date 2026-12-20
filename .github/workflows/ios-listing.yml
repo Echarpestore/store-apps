@@ -1,0 +1,39 @@
+# صفحة App Store (النصوص · الفئة · التصنيف العمري · بيانات المراجع · الصور · ربط البيلد)
+# بالـ App Store Connect API. على Linux (رخيص)، ومن غير توقيع.
+name: iOS → App Store listing
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "echarpe | glow | all"
+        default: all
+        type: choice
+        options: [all, echarpe, glow]
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          DEMO_USER: ${{ secrets.IOS_DEMO_USER }}
+          DEMO_PASS: ${{ secrets.IOS_DEMO_PASS }}
+        run: |
+          K="$RUNNER_TEMP/AuthKey.p8"
+          if printf '%s' "$ASC_KEY_P8_B64" | grep -q 'BEGIN PRIVATE KEY'; then printf '%s\n' "$ASC_KEY_P8_B64" > "$K"; else echo "$ASC_KEY_P8_B64" | base64 --decode > "$K"; fi
+          chmod 600 "$K"
+          ASC_KEY_PATH="$K" node scripts/asc-listing.mjs "${{ inputs.app }}"
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
