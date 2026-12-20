@@ -16,3 +16,6 @@ html.native-app .qc-close { top: calc(14px + env(safe-area-inset-top, 0px)); }
 @media (prefers-reduced-motion: reduce) {
   html.native-app *, html.native-app *::before, html.native-app *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* آيفون: من غير تجربة اللبس بالذكاء الاصطناعي */
+html.no-tryon .sc-try, html.no-tryon .pd-try, html.no-tryon .m-try, html.no-tryon .oc-try, html.no-tryon #stvA .try, html.no-tryon .atl-banner, html.no-tryon #tryonOverlay { display: none !important; }
