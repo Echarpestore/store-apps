@@ -63,9 +63,14 @@ async function setup(app) {
   sh('openssl', ['x509', '-inform', 'DER', '-in', der, '-out', pem]);
   const p12pass = randomBytes(12).toString('hex');
   const p12 = path.join(dir, 'dist.p12');
-  // OpenSSL 3 محتاج -legacy عشان Keychain بتاع macOS يقرا الـ p12 (LibreSSL مش محتاجه)
-  const legacy = /^OpenSSL 3/.test(String(sh('openssl', ['version']))) ? ['-legacy'] : [];
-  sh('openssl', ['pkcs12', '-export', ...legacy, '-inkey', key, '-in', pem, '-out', p12, '-passout', 'pass:' + p12pass, '-name', 'Apple Distribution']);
+  // Keychain بتاع macOS بيرفض p12 بخوارزميات OpenSSL 3 الجديدة («MAC verification failed»)،
+  // فبنصدّر بالخوارزميات القديمة صراحةً (SHA1 + 3DES) — ولو openssl بتاع Apple (LibreSSL) موجود نستخدمه.
+  const ossl = fs.existsSync('/usr/bin/openssl') ? '/usr/bin/openssl' : 'openssl';
+  const v3 = /^OpenSSL 3/.test(String(sh(ossl, ['version'])));
+  sh(ossl, ['pkcs12', '-export', ...(v3 ? ['-legacy'] : []), '-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1',
+    '-inkey', key, '-in', pem, '-out', p12, '-passout', 'pass:' + p12pass, '-name', 'Apple Distribution']);
+  // نتأكد إن الملف بيتقري بنفس الباسورد قبل ما نوصل للـ Keychain
+  sh(ossl, ['pkcs12', ...(v3 ? ['-legacy'] : []), '-in', p12, '-noout', '-passin', 'pass:' + p12pass]);
   state.p12 = p12; state.p12pass = p12pass;
 
   // ٣) بروفايل App Store للتطبيق
