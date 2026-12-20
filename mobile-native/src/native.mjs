@@ -18,6 +18,19 @@ if (Capacitor.isNativePlatform()) {
   const config = window.ECHARPE_MOBILE_CONFIG;
   const aiConsent = createAIConsent(document);
   document.documentElement.classList.add('native-app');
+  // آيفون: تجربة اللبس بالذكاء الاصطناعي متشالة (رفض أبل — Guideline 1.2). أندرويد والموقع زي ما هم.
+  const noTryOn = Capacitor.getPlatform() === 'ios';
+  const TRYON_SEL = '.sc-try, .pd-try, .m-try, .oc-try, .atl-banner, #stvA .try';
+  if (noTryOn) {
+    document.documentElement.classList.add('native-ios', 'no-tryon');
+    document.addEventListener('click', (event) => {
+      if (event.target?.closest?.(TRYON_SEL)) { event.preventDefault(); event.stopImmediatePropagation(); }
+    }, true);
+    // أي طريق تاني بيفتح التجربة (ستوري، فيديو، لينك) يبقى من غير أثر.
+    const disableTryOn = () => { window.tryonOverlayOpen = () => {}; window.atelierOpen = () => {}; };
+    document.addEventListener('DOMContentLoaded', disableTryOn, { once: true });
+    window.addEventListener('load', disableTryOn, { once: true });
+  }
   const phone = () => String(window.currentCustomer?.phone || '');
   const tell = (message, error = false) => window.showToast?.(message, error);
   const key = `native_fcm_binding_${config.brand}_v1`;
@@ -115,7 +128,7 @@ if (Capacitor.isNativePlatform()) {
       push.logout().catch(() => { window._pushSay?.('native-cleanup-pending', 'سيتم تحديث تسجيل الجهاز عند الاتصال'); });
     },
     haptic(kind) { void Haptics.impact({ style: kind === 'medium' ? ImpactStyle.Medium : ImpactStyle.Light }).catch(() => {}); },
-    shareImage, openExternal, requestAIConsent: () => aiConsent.request(),
+    noTryOn, shareImage, openExternal, requestAIConsent: () => noTryOn ? Promise.resolve(false) : aiConsent.request(),
     accountTools() {
       const host = document.getElementById('tab-account');
       if (!host || host.querySelector('.native-account-tools')) return;
@@ -127,7 +140,7 @@ if (Capacitor.isNativePlatform()) {
         item.addEventListener('click', run); section.append(item);
       }
       button('إعداد الإشعارات', () => registerPush(true));
-      button('إلغاء موافقة إرسال صور التجربة', () => { aiConsent.reset(); tell('ستُطلب موافقتك قبل إرسال صور جديدة'); });
+      if (!noTryOn) button('إلغاء موافقة إرسال صور التجربة', () => { aiConsent.reset(); tell('ستُطلب موافقتك قبل إرسال صور جديدة'); });
       if (config.privacyUrl) button('سياسة الخصوصية', () => openExternal(config.privacyUrl));
       host.append(section);
     }
