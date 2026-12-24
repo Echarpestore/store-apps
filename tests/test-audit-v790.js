@@ -68,7 +68,7 @@ ok(promoCtx({ _ordDelivering: { id:'o1' } }).cart[0].price === 100, 'سلبي: �
 
 /* ---- 6) Office ---- */
 const o2 = rd('office2/office2.js');
-ok(/PAY_WINDOW_DAYS = 75/.test(o2) && /watch\('sales_shifts', 'clockInTs', paySince/.test(o2), 'Office: الحضور محمّل 75 يوم (مرتب الشهر اللي فات من غير غياب وهمي)');
+ok(/PAY_WINDOW_DAYS = 75/.test(o2) && /hybrid\('shifts', 'sales_shifts', 'clockInTs', paySince/.test(o2), 'Office: الحضور محمّل 75 يوم (مرتب الشهر اللي فات من غير غياب وهمي)');
 ok(/e\.commissionPerPoint/.test(fn(o2, 'commOf')), 'Office: العمولة بسعر نقطة الموظف نفسه');
 ok(/_payCommBusy\[_k\]/.test(o2), 'Office: دفع العمولة مرتين ورا بعض = مرة واحدة');
 ok(/!S\.dataLoaded \|\| S\.loading \|\| S\.err/.test(fn(rd('office2/m-cash.js'), 'autoFreeze')), 'سلبي: الخزنة مش بتجمّد يوم والبيانات ناقصة');

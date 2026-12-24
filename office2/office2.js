@@ -123,42 +123,118 @@ function empById(id){ return D.employees.find(e=> e.id===id); }
 function isSetup(e){ const d = shiftDefs(e.branch)[e.shift]; return !!(d && d.noBonus) || e.shift === 'setup'; }
 /* 📱 v23 — صور الحضور/البريك (base64) مبتتعرضش في Office، وكانت بتقعد شهور في ذاكرة الموبايل وتعلّقه */
 function dropPhotos(x){ ['clockInPhoto','clockOutPhoto','startPhoto','endPhoto'].forEach(k=>{ if(k in x) delete x[k]; }); return x; }
-function watch(col, field, sinceMs, key, after){
-  const q = db.collection(col).where(field, '>=', sinceMs);
-  unsub.push(q.onSnapshot(s=>{ D[key] = s.docs.map(d=> dropPhotos(Object.assign({ id:d.id }, d.data()))); setSync(true); if(after) after(); render(); }, e=>{ console.warn(col, e && e.code); setSync(false); }));
+/* ============================================================
+   ⚡ v25 (24-12 — «كل الوقت ده ولسه بيحمّل ومش واضح إنه بيحمّل»)
+   السبب: Firestore بيبعت كل المستمعين على خط واحد بالترتيب، وكنا بنطلب 75 يوم حضور **بصورهم** (عشرات الميجا) قبل
+   الفواتير — فمبيعات النهاردة واقفة وراهم. وكاش الجهاز (60 ميجا) بيتملي صور فكل فتحة بتحمّل من الأول. وأول رد من
+   كاش الجهاز كان بيتعرض كأنه الحقيقة («0» والنقطة خضرا).
+   دلوقتي: (1) مبيعات النهاردة ومين موجود الأول · (2) التاريخ بيتجاب من غير الصور (REST بحقول محددة) ومحفوظ على
+   الجهاز فبيظهر فورًا · (3) مفيش رقم بيتعرض كنهائي قبل ما السيرفر يرد، ونسبة التحميل باينة.
+   ============================================================ */
+const LD = { need:{}, done:{}, srvAt:0, t0:0 };
+function ldNeed(k){ LD.need[k] = 1; } function ldOk(k){ LD.srvAt = Date.now(); if(LD.need[k] && !LD.done[k]){ LD.done[k] = 1; paintLoad(); render(); } }
+function ldPct(){ const n = Object.keys(LD.need).length; return n ? Math.round(Object.keys(LD.done).length / n * 100) : 100; }
+function paintLoad(){
+  const p = ldPct(), bar = document.getElementById('ldBar'); if(bar){ bar.style.display = p < 100 ? 'block' : 'none'; bar.firstElementChild.style.width = Math.max(6, p) + '%'; }
+  const t = document.getElementById('ldTxt'); if(t){ const slow = p < 100 && Date.now() - LD.t0 > 20000; t.className = p < 100 ? 'on' : ''; t.textContent = p < 100 ? (navigator.onLine === false ? '📴 مفيش نت — دي آخر أرقام محفوظة' : slow ? '🐢 النت بطيء — بيحمّل ' + p + '%' : '⏳ بيحدّث البيانات ' + p + '%') : (LD.srvAt ? '✅ آخر تحديث ' + hm(LD.srvAt) : ''); }
+  const d = document.getElementById('syncDot'); if(d && d.className.indexOf('off') < 0) d.className = 'dot ' + (p < 100 ? 'wait' : 'ok');
 }
+const isCache = (s)=> !!(s && s.metadata && s.metadata.fromCache);
+/* مستمع بيقول الرد من الجهاز ولا من السيرفر. cb(snap, server) */
+function live(q, cb, onErr){
+  let had = false, srv = false;
+  unsub.push(q.onSnapshot({ includeMetadataChanges:true }, s=>{ const server = !isCache(s); const same = had && typeof s.docChanges === 'function' && !s.docChanges().length; if(same && (srv || !server)) return; had = true; if(server) srv = true; cb(s, server); }, e=>{ console.warn('live', e && e.code); setSync(false); if(onErr) onErr(e); }));
+}
+const rowsOf = (s)=> s.docs.map(d=> dropPhotos(Object.assign({ id:d.id }, d.data())));
+function watch(col, field, sinceMs, key, after){
+  ldNeed(key);
+  live(db.collection(col).where(field, '>=', sinceMs), (s, server)=>{ D[key] = rowsOf(s); if(server) ldOk(key); if(after) after(); render(); }, ()=> ldOk(key));
+}
+/* ---- التاريخ من غير صور ---- */
+const SHIFT_FIELDS = ['employeeId','employeeName','branch','clockInTs','clockOutTs','shiftMinutes','stdShiftMin','scheduledStartTime','scheduledEndTime','scheduledShiftMinutes','attendanceShiftKey','attendanceShiftLabel','attendanceShiftMode',
+  'lateMinutes','lateMin','latePenalized','lateExcused','lateStatus','earlyMin','earlyHours','overtimeMinutes','overtimeApprovedMin','overtimeDecision','overtimeAutoApproved','overtimeDecidedAt','overtimeDecidedBy','otRequiresApproval',
+  'forgotClockOut','needsClockOutReview','autoClosed','autoClosedAt','autoClosedAt1','autoClosedProvisionalTs','bankAdjustMin','bankNote','bankEditedAt','bankAutoEnd','bankAutoReason','bankAutoAt','bankAutoBy','bankAutoFrom',
+  'closedByOwner','closedFrom','closedAt','clockOutEditedAt','manual','manualAt','manualBy','manualReason','reason','voided','voidedAt','voidedBy','dayOff','noBonus','date','dateKey','ts'];
+const POINT_FIELDS = ['employeeId','ts','value','branch'];
+function fval(v){ if(!v) return undefined; if('integerValue' in v) return Number(v.integerValue); if('doubleValue' in v) return v.doubleValue; if('stringValue' in v) return v.stringValue; if('booleanValue' in v) return v.booleanValue; if('timestampValue' in v) return Date.parse(v.timestampValue); if('nullValue' in v) return null;
+  if(v.arrayValue) return (v.arrayValue.values||[]).map(fval); if(v.mapValue){ const o = {}; Object.keys(v.mapValue.fields||{}).forEach(k=>{ o[k] = fval(v.mapValue.fields[k]); }); return o; } return undefined; }
+async function fetchRange(col, field, from, to, fields){
+  const usr = auth.currentUser;
+  if(usr && typeof usr.getIdToken === 'function'){
+    const f = (op, v)=> ({ fieldFilter:{ field:{ fieldPath:field }, op, value:{ integerValue:String(Math.round(v)) } } });
+    const r = await fetch('https://firestore.googleapis.com/v1/projects/' + CFG.projectId + '/databases/(default)/documents:runQuery', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + await usr.getIdToken() },
+      body: JSON.stringify({ structuredQuery:{ from:[{ collectionId:col }], select:{ fields: fields.map(x=> ({ fieldPath:x })) }, where:{ compositeFilter:{ op:'AND', filters:[ f('GREATER_THAN_OR_EQUAL', from), f('LESS_THAN', to) ] } } } }) });
+    if(r.ok){ const j = await r.json(); return j.filter(x=> x.document).map(x=>{ const o = { id: x.document.name.split('/').pop() }; const ff = x.document.fields || {}; Object.keys(ff).forEach(k=>{ o[k] = fval(ff[k]); }); return o; }); }
+    console.warn('rest', col, r.status);
+  }
+  const s = await db.collection(col).where(field, '>=', from).where(field, '<', to).get(); if(isCache(s)) throw new Error('offline'); return rowsOf(s);
+}
+/* مخزن بسيط على الجهاز للتاريخ الخفيف */
+function kv(mode, fn){ return new Promise((ok)=>{ try{ const r = indexedDB.open('office2_fast', 1); r.onupgradeneeded = ()=> r.result.createObjectStore('kv'); r.onerror = ()=> ok(null); r.onsuccess = ()=>{ try{ const t = r.result.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = ()=>{ ok(q && q.result); r.result.close(); }; t.onerror = t.onabort = ()=> ok(null); }catch(e){ ok(null); } }; }catch(e){ ok(null); } }); }
+/* تاريخ (قبل liveFrom) + مستمع حي للجديد → D[key]. state: '' لسه · 'old' من الجهاز · 'ok' من السيرفر */
+const H = {};
+function hybrid(key, col, field, since, liveFrom, fields, after){
+  const h = H[key] = { hist:[], live:[], state:'', liveOk:false, at:0, busy:null };
+  const put = ()=>{ D[key] = h.hist.concat(h.live); if(after) after(); render(); };
+  ldNeed(key + ':live'); ldNeed(key + ':hist');
+  live(db.collection(col).where(field, '>=', liveFrom), (s, server)=>{ h.live = rowsOf(s); if(server){ h.liveOk = true; ldOk(key + ':live'); } put(); }, ()=> ldOk(key + ':live'));
+  h.refresh = ()=> h.busy || (h.busy = (async()=>{
+    try{ const rows = await fetchRange(col, field, since, liveFrom, fields); h.hist = rows; h.state = 'ok'; h.at = Date.now(); ldOk(key + ':hist'); put(); kv('readwrite', st=> st.put({ rows, at:h.at }, key)); return true; }
+    catch(e){ console.warn('hist', key, e && (e.code || e.message)); clearTimeout(h.retry); h.retry = setTimeout(h.refresh, 15000); return false; } finally{ h.busy = null; } })());
+  h.start = async ()=>{ const old = await kv('readonly', st=> st.get(key)); if(old && Array.isArray(old.rows) && !h.state){ h.hist = old.rows.filter(x=> x[field] >= since && x[field] < liveFrom); h.state = 'old'; put(); } return h.refresh(); };
+}
+const PAY_KEYS = ['settings','employees','shifts:hist','shifts:live','points:hist','points:live','ratings','leaves','bonus','credits','advances','deductions','salaryPays','commPays'];
+function ready(keys){ return keys.every(k=> LD.done[k]); }
+/* قبل أي صرف فلوس: التاريخ لازم يكون من السيرفر دلوقتي مش من الجهاز */
+async function freshForPay(){
+  if(!ready(PAY_KEYS)){ toast('⏳ البيانات لسه بتتحمّل — استنى لما يكتب «آخر تحديث»'); return false; }
+  const hs = [H.shifts, H.points].filter(Boolean); if(hs.every(h=> h.state === 'ok' && h.liveOk && Date.now() - h.at < 120000)) return true;
+  toast('⏳ بيتأكد من آخر الأرقام…'); const r = await Promise.all(hs.map(h=> h.refresh())); if(r.every(Boolean) && hs.every(h=> h.liveOk)) return true; toast('النت بطيء — مش هنصرف قبل ما الأرقام تتأكد'); return false;
+}
+function touchShift(id, patch){ D.shifts.forEach(s=>{ if(s.id === id) Object.assign(s, patch); }); }
 function boot(){
-  if(booted) return; booted = true;
-  const since = Date.now() - WINDOW_DAYS*DAY; const paySince = Date.now() - PAY_WINDOW_DAYS*DAY;
-  db.collection('sales_settings').get().then(s=>{ s.forEach(d=>{ D.settings[d.id] = d.data(); }); render(); }).catch(()=>{});
-  unsub.push(db.collection('sales_employees').onSnapshot(s=>{ D.employees = s.docs.map(d=> Object.assign({ id:d.id }, d.data())); render(); }));
-  watch('sales_shifts', 'clockInTs', paySince, 'shifts', fixForgotten);
-  watch('sales_breaks', 'startTs', Date.now() - 2*DAY, 'breaks');
-  watch('sales_points', 'ts', Date.now() - 75*DAY, 'points');
-  watch('entries', 'ts', since, 'ratings');
-  watch('sales_leave_requests', 'ts', paySince, 'leaves');
-  watch('sales_bonus_week', 'ts', Date.now() - 120*DAY, 'bonus');
-  watch('sales_time_credit', 'ts', paySince, 'credits');
-  watch('sales_staff_orders', 'ts', since, 'staffOrders');
-  // 💼 المرتبات والفلوس — نافذة 75 يوم (شهر حالي + سابق + دورة القبض)
-  watch('sales_advances', 'ts', Date.now() - 75*DAY, 'advances');
-  watch('sales_deductions', 'ts', Date.now() - 75*DAY, 'deductions');
-  watch('sales_salary_payments', 'paidAt', Date.now() - 75*DAY, 'salaryPays');
-  watch('sales_commission_payments', 'paidAt', Date.now() - 75*DAY, 'commPays');
-  watch('office_expenses', 'ts', Date.now() - 75*DAY, 'expenses');
-  db.collection('pos_test_settings').doc('advances_cfg').get().then(d=>{ D.advCfg = d.exists ? (d.data()||{}) : {}; render(); }).catch(()=>{});
-  // 💰 فواتير النهاردة وامبارح — استعلامين (createdAt للسيرفر + createdAtMs للأوفلاين) ودمج بالمعرّف
-  db.collection('pos_test_settings').doc('day_cfg').get().then(d=>{ const h = d.exists ? Number((d.data()||{}).startHour) : NaN; if(!isNaN(h) && h >= 0 && h <= 23 && h !== BIZ_HOUR){ BIZ_HOUR = h; render(); } }).catch(()=>{});
-  // النافذة: من بداية يوم الشغل بتاع امبارح ناقص يوم احتياطي (الساعة الفاصلة ممكن تتغير + فواتير أوفلاين)
-  const from = caiDayStart(Date.now()) - 2*DAY; const salesMap = {};
-  const mergeSales = (which)=> (s)=>{ s.docs.forEach(d=>{ salesMap[d.id] = Object.assign({ id:d.id }, d.data()); }); D.sales = Object.values(salesMap); D.salesReady[which] = true; render(); };
-  const salesErr = (which)=> (e)=>{ console.warn('pos_test_sales', which, e && e.code); D.salesErr = String(e && (e.code || e.message) || 'error'); D.salesReady[which] = true; setSync(false); render(); };
-  unsub.push(db.collection('pos_test_sales').where('createdAtMs', '>=', from).onSnapshot(mergeSales('ms'), salesErr('ms')));
-  unsub.push(db.collection('pos_test_sales').where('createdAt', '>=', firebase.firestore.Timestamp.fromMillis(from)).onSnapshot(mergeSales('srv'), salesErr('srv')));
+  if(booted) return; booted = true; LD.t0 = Date.now();
+  const now = Date.now(), since = now - WINDOW_DAYS*DAY, paySince = now - PAY_WINDOW_DAYS*DAY;
   document.querySelectorAll('#tabbar button').forEach(b=> b.onclick = ()=> go(b.dataset.s));
   document.getElementById('btnOld').onclick = ()=> go('more');
-  setInterval(()=>{ if(screenName==='today') render(); }, 60000);
-  loadChat();
+  // ① الأساسي: الموظفين + مبيعات النهاردة + مين موجود
+  ldNeed('settings'); db.collection('sales_settings').get().then(s=>{ s.forEach(d=>{ D.settings[d.id] = d.data(); }); ldOk('settings'); render(); }).catch(()=> ldOk('settings'));
+  ldNeed('employees'); live(db.collection('sales_employees'), (s, server)=>{ D.employees = rowsOf(s); if(server) ldOk('employees'); render(); }, ()=> ldOk('employees'));
+  db.collection('pos_test_settings').doc('day_cfg').get().then(d=>{ const h = d.exists ? Number((d.data()||{}).startHour) : NaN; if(!isNaN(h) && h >= 0 && h <= 23 && h !== BIZ_HOUR){ BIZ_HOUR = h; render(); } }).catch(()=>{});
+  // 💰 استعلامين (createdAt للسيرفر + createdAtMs للأوفلاين) ودمج بالمعرّف. النهاردة لوحده الأول، وبعده امبارح وقبله (للمقارنة)
+  const from = caiDayStart(now) - 2*DAY, mid = bizDayStart(now), salesMap = {}; const T = (ms)=> firebase.firestore.Timestamp.fromMillis(ms);
+  const sales = (which, q)=>{ ldNeed('sales:' + which); live(q, (s, server)=>{ s.docs.forEach(d=>{ salesMap[d.id] = Object.assign({ id:d.id }, d.data()); }); D.sales = Object.values(salesMap); if(server){ D.salesReady[which] = true; ldOk('sales:' + which); } render(); if(D.salesReady.ms && D.salesReady.srv) stage2(); },
+    (e)=>{ D.salesErr = String(e && (e.code || e.message) || 'error'); D.salesReady[which] = true; ldOk('sales:' + which); render(); stage2(); }); };
+  const S = ()=> db.collection('pos_test_sales');
+  let st2 = false, started = false; const slow = setTimeout(()=> stage2(), 6000);
+  // ② الباقي بعد ما أرقام النهاردة توصل (أو 6 ثواني)
+  function stage2(){
+    if(st2) return; st2 = true; clearTimeout(slow);
+    sales('pms', S().where('createdAtMs', '>=', from).where('createdAtMs', '<', mid)); sales('psrv', S().where('createdAt', '>=', T(from)).where('createdAt', '<', T(mid)));
+    started = true; if(H.shifts) H.shifts.start(); if(H.points) H.points.start();
+    watch('sales_breaks', 'startTs', now - 20*3600000, 'breaks');
+    watch('entries', 'ts', since, 'ratings');
+    watch('sales_leave_requests', 'ts', paySince, 'leaves');
+    watch('sales_bonus_week', 'ts', now - 120*DAY, 'bonus');
+    watch('sales_time_credit', 'ts', paySince, 'credits');
+    watch('sales_staff_orders', 'ts', since, 'staffOrders');
+    // 💼 المرتبات والفلوس — نافذة 75 يوم (شهر حالي + سابق + دورة القبض)
+    watch('sales_advances', 'ts', paySince, 'advances');
+    watch('sales_deductions', 'ts', paySince, 'deductions');
+    watch('sales_salary_payments', 'paidAt', paySince, 'salaryPays');
+    watch('sales_commission_payments', 'paidAt', paySince, 'commPays');
+    watch('office_expenses', 'ts', paySince, 'expenses');
+    db.collection('pos_test_settings').doc('advances_cfg').get().then(d=>{ D.advCfg = d.exists ? (d.data()||{}) : {}; render(); }).catch(()=>{});
+    loadChat(); paintLoad();
+  }
+  sales('ms', S().where('createdAtMs', '>=', mid)); sales('srv', S().where('createdAt', '>=', T(mid)));   // قبل الحضور — الحضور فيه صور
+  hybrid('shifts', 'sales_shifts', 'clockInTs', paySince, now - 20*3600000, SHIFT_FIELDS, fixForgotten);
+  hybrid('points', 'sales_points', 'ts', paySince, mid, POINT_FIELDS, fixForgotten);
+  if(started){ H.shifts.start(); H.points.start(); }        // المبيعات ردّت فورًا قبل ما نوصل هنا
+  setInterval(()=>{ if(screenName==='today') render(); }, 60000); setInterval(()=>{ if(ldPct() < 100) paintLoad(); }, 3000);
+  // رجعت للبرنامج بعد فترة: التاريخ يتجدد (التعديلات اللي اتعملت من جهاز تاني على أيام فاتت)
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) ['shifts','points'].forEach(k=>{ const h = H[k]; if(h && h.at && Date.now() - h.at > 180000) h.refresh(); }); });
+  paintLoad(); render();
 }
 /* 💬 v24 (طلب المالك 24-12) — شات العملاء في Office: نفس ملفات الكاشير/المبيعات. بيتحمّل بعد البوابة (كود المالك) بس. */
 const loadJs = (src)=> new Promise((ok, no)=>{ const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.body.appendChild(s); });
@@ -183,7 +259,7 @@ async function pushOn(){
     localStorage.setItem('office_fcm', token); toast('الإشعارات اتفعّلت 🔔'); render();
   }catch(e){ console.warn('push', e); alert('الإشعارات ماتفعّلتش: ' + ((e && (e.code || e.message)) || '')); }
 }
-function setSync(ok){ const d = document.getElementById('syncDot'); if(d) d.className = 'dot ' + (ok ? 'ok' : 'off'); }
+function setSync(ok){ const d = document.getElementById('syncDot'); if(d){ d.className = 'dot ' + (ok ? 'ok' : 'off'); if(ok) paintLoad(); } }
 function toast(t){ const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(()=> el.classList.remove('on'), 2200); }
 
 /* ---------- 🧮 حسابات مشتركة ---------- */
@@ -262,7 +338,11 @@ function paymentSummaryHtml(list){
 function lastSaleTs(empId, from, to){ let b = 0; D.points.forEach(p=>{ if(p.employeeId===empId && p.ts>=from && p.ts<=to && p.ts>b) b = p.ts; }); return b; }
 /* 🧹 الشيفت المنسي يتقفل لوحده (نفس منطق sales) */
 const fixed = new Set();
+/* 🔴 v25: كان بيشتغل على أول رد من **كاش الجهاز** — شيفت كان مفتوح آخر مرة Office اتفتح بيبان «منسي» تاني يوم حتى لو
+   الموظف سجّل انصرافه عادي، فكان بيكتب فوق انصرافه الحقيقي (نهاية المعاد + أوفرتايم صفر). دلوقتي: بيانات السيرفر بس،
+   وقبل الكتابة بنقرا الشيفت نفسه من السيرفر ولو اتقفل/اتعدّل منلمسوش. */
 async function fixForgotten(){
+  if(!(H.shifts && H.shifts.liveOk && H.shifts.state === 'ok' && H.points && H.points.liveOk && H.points.state === 'ok')) return;
   const now = Date.now();
   for(const s of D.shifts){
     const emp = empById(s.employeeId); if(!emp || fixed.has(s.id) || s.bankAutoEnd || s.voided) continue;
@@ -271,7 +351,9 @@ async function fixForgotten(){
     fixed.add(s.id);
     const fix = TimeBank.forgottenFix(s, expectedEnd(s, emp), lastSaleTs(s.employeeId, s.clockInTs, s.clockInTs + 16*3600000), cfg); if(!fix) continue;
     const patch = { clockOutTs: fix.clockOutTs, shiftMinutes: fix.shiftMinutes, overtimeMinutes:0, overtimeApprovedMin:0, overtimeDecision:'none', earlyMin:0, earlyHours:0, forgotClockOut:true, needsClockOutReview:false, bankAutoEnd:true, bankAutoReason: fix.reason, bankAutoAt: now, bankAutoFrom:'office2' };
-    try{ await db.collection('sales_shifts').doc(s.id).update(patch); Object.assign(s, patch); }catch(e){ console.warn('fix', e && e.code); }
+    const ref = db.collection('sales_shifts').doc(s.id);
+    try{ let cur = null, wrote = false; await db.runTransaction(async tx=>{ const d = await tx.get(ref); cur = d.exists ? (d.data()||{}) : null; wrote = !!cur && !cur.bankAutoEnd && !cur.voided && (cur.clockOutTs||null) === (s.clockOutTs||null); if(wrote) tx.update(ref, patch); });
+      if(wrote) Object.assign(s, patch); else if(cur) Object.assign(s, dropPhotos(Object.assign({}, cur))); render(); }catch(e){ console.warn('fix', e && e.code); }
   }
 }
 
@@ -329,21 +411,23 @@ function lateSheet(){
 }
 function rToday(){
   const now = Date.now(); head('اليوم · ' + dayName(now) + ' ' + caiParts(now).d, 'كل الفروع');
-  const al = alerts().map((a,i)=>`<div class="alert ${a.k}" onclick="O2.alert(${i})">${a.t}<span class="go">افتح ›</span></div>`).join('');
+  const al = (H.shifts && H.shifts.state ? alerts() : []).map((a,i)=>`<div class="alert ${a.k}" onclick="O2.alert(${i})">${a.t}<span class="go">افتح ›</span></div>`).join('');
   window._alerts = alerts();
   const t0 = bizDayStart(now), y0 = t0 - DAY;
-  const salesLoading = !(D.salesReady.ms && D.salesReady.srv);
-  const kp = branches().map(b=>{ const t = sumTotal(todaySales(b, t0)); const ySame = sumTotal(todaySales(b, y0).filter(x=> saleMs(x) <= now - DAY)); const d = ySame>0 ? Math.round((t-ySame)/ySame*100) : 0; return `<div class="kpi" onclick="O2.go('branch','${esc(b)}')"><small>${esc(b.replace('echarpe ',''))}</small><b>${n0(t)}</b><span class="d ${d>=0?'up':'dn'}">${ySame>0?(d>=0?'▲':'▼')+' '+Math.abs(d)+'% عن امبارح نفس الوقت':'—'}</span></div>`; }).join('');
+  const salesOk = D.salesReady.ms && D.salesReady.srv, prevOk = D.salesReady.pms && D.salesReady.psrv; const totalNow = branches().reduce((n,b)=> n + sumTotal(todaySales(b, t0)), 0);
+  const salesLoading = !salesOk && !(totalNow > 0);          // رقم محفوظ على الجهاز بيتعرض ومعاه «بيتحدّث» — والصفر عمره ما بيتعرض قبل رد السيرفر
+  const shOk = !!(H.shifts && H.shifts.liveOk && H.points && H.points.liveOk), histOk = !!(H.shifts && H.shifts.state);
+  const kp = branches().map(b=>{ const t = sumTotal(todaySales(b, t0)); const ySame = sumTotal(todaySales(b, y0).filter(x=> saleMs(x) <= now - DAY)); const d = ySame>0 ? Math.round((t-ySame)/ySame*100) : 0; return `<div class="kpi" onclick="O2.go('branch','${esc(b)}')"><small>${esc(b.replace('echarpe ',''))}</small><b>${n0(t)}</b><span class="d ${d>=0?'up':'dn'}">${!(salesOk && prevOk) ? '<i class="skel sm"></i>' : ySame>0?(d>=0?'▲':'▼')+' '+Math.abs(d)+'% عن امبارح نفس الوقت':'—'}</span></div>`; }).join('');
   const emps = activeEmps().filter(e=>!isSetup(e)); const present = emps.filter(e=> openShift(e.id));
   const rows = emps.sort((a,b)=> (openShift(b.id)?1:0) - (openShift(a.id)?1:0) || String(a.branch).localeCompare(String(b.branch))).map(e=>{
     const s = openShift(e.id); const brk = s && onBreak(e.id); const bm = bankMonth(e);
     const st = s ? (brk ? `بريك من ${hm(brk.startTs)}` : (Number(s.lateMinutes)>TimeBank.cfgOf(timeCfg(e.branch)).bankGraceMin ? `من ${hm(s.clockInTs)} · متأخرة ${s.lateMinutes} د` : `من ${hm(s.clockInTs)} · في الميعاد`)) : (todayShift(e) ? `مشيت ${hm(todayShift(e).clockOutTs)}` : 'مش موجودة');
-    const pill = bm.balanceMin ? `<span class="pill ${bm.balanceMin<0?'p-bad':'p-good'}">${TimeBank.fmtMin(bm.balanceMin)}</span>` : '<span class="pill p-gray">0</span>';
-    return `<div class="row" onclick="O2.go('emp','${e.id}')"><span class="sdot ${s?(brk?'brk':''):'off'}"></span><div class="n"><b>${esc(e.name)} · ${esc(String(e.branch||'').replace('echarpe ',''))}</b><small>${st} · ${pointsIn(e.id, t0, now)} نقطة النهاردة</small></div>${pill}</div>`;
+    const pill = !histOk ? '<i class="skel sm"></i>' : bm.balanceMin ? `<span class="pill ${bm.balanceMin<0?'p-bad':'p-good'}">${TimeBank.fmtMin(bm.balanceMin)}</span>` : '<span class="pill p-gray">0</span>';
+    return `<div class="row" onclick="O2.go('emp','${e.id}')"><span class="sdot ${!shOk ? 'off' : s?(brk?'brk':''):'off'}"></span><div class="n"><b>${esc(e.name)} · ${esc(String(e.branch||'').replace('echarpe ',''))}</b><small>${shOk ? st + ' · ' + pointsIn(e.id, t0, now) + ' نقطة النهاردة' : '<i class="skel sm"></i>'}</small></div>${pill}</div>`;
   }).join('');
-  return `<div class="full">${al}</div>${decideCard()}
-    <div class="card hero"><h3>💰 مبيعات النهاردة · <span class="money">${salesLoading ? '…' : n0(branches().reduce((n,b)=> n + sumTotal(todaySales(b, t0)), 0))}</span> <small>${salesLoading ? 'بيتحمّل…' : 'لحد ' + hm(now) + ' · اضغط الفرع للتفاصيل'}</small></h3>${D.salesErr ? `<div class="alert bad" style="cursor:default">⚠️ تعذر قراية الفواتير (${esc(D.salesErr)}) — الرقم ممكن يكون ناقص. افتح Office تاني.</div>` : ''}<div class="hint" style="margin:0 0 6px">يوم الشغل من ${String(BIZ_HOUR).padStart(2,'0')}:00 لـ ${String(BIZ_HOUR).padStart(2,'0')}:00 — نفس تقفيل اليوم في الكاشير</div>${salesLoading ? '<div class="skel"></div>' : `<div class="kpis">${kp || '<div class="empty">—</div>'}</div>`}</div>
-    <div class="card"><h3>👥 مين موجود دلوقتي <small>${present.length} من ${emps.length}</small></h3>${rows || '<div class="empty">لسه مفيش موظفين</div>'}</div>`;
+  return `<div class="card hero"><h3>💰 مبيعات النهاردة · <span class="money">${salesLoading ? '<i class="skel big"></i>' : n0(totalNow)}</span> <small>${salesLoading ? '⏳ بيجيب مبيعات النهاردة…' : !salesOk ? '⏳ آخر رقم محفوظ — بيتحدّث…' : 'لحد ' + hm(now) + ' · اضغط الفرع للتفاصيل'}</small></h3>${D.salesErr ? `<div class="alert bad" style="cursor:default">⚠️ تعذر قراية الفواتير (${esc(D.salesErr)}) — الرقم ممكن يكون ناقص. افتح Office تاني.</div>` : ''}<div class="hint" style="margin:0 0 6px">يوم الشغل من ${String(BIZ_HOUR).padStart(2,'0')}:00 لـ ${String(BIZ_HOUR).padStart(2,'0')}:00 — نفس تقفيل اليوم في الكاشير</div>${salesLoading ? '<div class="kpis"><i class="skel box"></i><i class="skel box"></i><i class="skel box"></i></div>' : `<div class="kpis">${kp || '<div class="empty">—</div>'}</div>`}</div>
+    ${al ? `<div class="full">${al}</div>` : ''}${decideCard()}
+    <div class="card"><h3>👥 مين موجود دلوقتي <small>${shOk ? present.length + ' من ' + emps.length : '⏳'}</small></h3>${rows || '<div class="empty">لسه مفيش موظفين</div>'}</div>`;
 }
 function todayShift(e){ const t0 = caiDayStart(Date.now()); return D.shifts.find(s=> s.employeeId===e.id && s.clockInTs >= t0 && s.clockOutTs); }
 
@@ -490,7 +574,7 @@ function shiftSheet(id){
       <button class="btn r" onclick="O2.voidShift('${s.id}')">🗑️ إلغاء الشيفت</button>
     </div>`);
 }
-async function patchShift(id, patch, msg){ try{ await db.collection('sales_shifts').doc(id).update(patch); const s = D.shifts.find(x=>x.id===id); if(s) Object.assign(s, patch); closeSheet(); toast(msg||'اتحفظ ✅'); render(); }catch(e){ toast('تعذر الحفظ: ' + (e && e.code)); } }
+async function patchShift(id, patch, msg){ try{ await db.collection('sales_shifts').doc(id).update(patch); touchShift(id, patch); closeSheet(); toast(msg||'اتحفظ ✅'); render(); }catch(e){ toast('تعذر الحفظ: ' + (e && e.code)); } }
 const O2 = {
   go, closeSheet, month(d){ empMonthOffset += d; render(); }, shift: shiftSheet,
   alert(i){ const a = (window._alerts||[])[i]; if(a) a.go(); },
@@ -500,9 +584,9 @@ const O2 = {
   adjust(id){ const s = D.shifts.find(x=>x.id===id); if(!s) return; const v = prompt('تعديل رصيد الشيفت بالدقيقة (موجب = لصالحها · سالب = عليها)\nالحالي: ' + (Number(s.bankAdjustMin)||0), String(Number(s.bankAdjustMin)||0)); if(v===null) return; const n = Math.round(Number(v)||0); const note = prompt('السبب (بيظهر في التفاصيل):', s.bankNote||'') || ''; patchShift(id, { bankAdjustMin:n, bankNote:note, bankEditedAt: Date.now() }); },
   closeAt(id){ const s = D.shifts.find(x=>x.id===id); if(!s) return; const e = empById(s.employeeId)||{}; const fix = TimeBank.forgottenFix(s, expectedEnd(s, e), lastSaleTs(s.employeeId, s.clockInTs, s.clockInTs+16*3600000), timeCfg(e.branch)); if(!fix) return; if(!confirm('يتقفل على ' + hm(fix.clockOutTs) + '؟')) return; patchShift(id, { clockOutTs: fix.clockOutTs, shiftMinutes: fix.shiftMinutes, overtimeMinutes:0, overtimeApprovedMin:0, overtimeDecision:'none', earlyMin:0, earlyHours:0, forgotClockOut:true, needsClockOutReview:false, bankAutoEnd:true, bankAutoReason: fix.reason, bankAutoAt: Date.now(), closedByOwner:true }, 'اتقفل ✅'); },
   closeOpen(empId){ const s = openShift(empId); if(s) shiftSheet(s.id); },
-  async voidShift(id){ const s = D.shifts.find(x=>x.id===id); if(!s) return; const reason = prompt('سبب إلغاء الشيفت:'); if(!reason) return; try{ const ref = db.collection('sales_shifts').doc(id); const f = await ref.get(); /* الأرشيف ياخد المستند الأصلي بصوره */ const b = db.batch(); b.set(db.collection('sales_shifts_voided').doc(id), Object.assign({}, s, f.exists ? f.data() : {}, { voidedAt: Date.now(), voidedBy:'office2', voidReason: reason })); b.delete(db.collection('sales_shifts').doc(id)); b.delete(db.collection('sales_time_credit').doc('att_late_' + s.employeeId + '_' + id)); await b.commit(); D.shifts = D.shifts.filter(x=>x.id!==id); closeSheet(); toast('اتلغى'); render(); }catch(e){ toast('تعذر: ' + (e&&e.code)); } },
+  async voidShift(id){ const s = D.shifts.find(x=>x.id===id); if(!s) return; const reason = prompt('سبب إلغاء الشيفت:'); if(!reason) return; try{ const ref = db.collection('sales_shifts').doc(id); const f = await ref.get(); /* الأرشيف ياخد المستند الأصلي بصوره */ const b = db.batch(); b.set(db.collection('sales_shifts_voided').doc(id), Object.assign({}, s, f.exists ? f.data() : {}, { voidedAt: Date.now(), voidedBy:'office2', voidReason: reason })); b.delete(db.collection('sales_shifts').doc(id)); b.delete(db.collection('sales_time_credit').doc('att_late_' + s.employeeId + '_' + id)); await b.commit(); H.shifts.hist = H.shifts.hist.filter(x=>x.id!==id); H.shifts.live = H.shifts.live.filter(x=>x.id!==id); D.shifts = D.shifts.filter(x=>x.id!==id); closeSheet(); toast('اتلغى'); render(); }catch(e){ toast('تعذر: ' + (e&&e.code)); } },
   async leave(id, ok){ try{ await db.collection('sales_leave_requests').doc(id).update({ status: ok?'approved':'rejected', decidedAt: Date.now(), decidedBy:'office2' }); toast(ok?'اتوافق ✅':'اترفض'); }catch(e){ toast('تعذر: '+(e&&e.code)); } },
-  async overtime(id, ok){ const s = D.shifts.find(x=>x.id===id); if(!s) return; try{ await db.collection('sales_shifts').doc(id).update({ overtimeApprovedMin: ok ? (Number(s.overtimeMinutes)||0) : 0, overtimeDecision: ok?'approved':'rejected', overtimeAutoApproved:false, overtimeDecidedAt: Date.now(), overtimeDecidedBy:'office2' }); toast(ok?'اتعتمد ✅':'اترفض'); }catch(e){ toast('تعذر: '+(e&&e.code)); } },
+  async overtime(id, ok){ const s = D.shifts.find(x=>x.id===id); if(!s) return; try{ const pt = { overtimeApprovedMin: ok ? (Number(s.overtimeMinutes)||0) : 0, overtimeDecision: ok?'approved':'rejected', overtimeAutoApproved:false, overtimeDecidedAt: Date.now(), overtimeDecidedBy:'office2' }; await db.collection('sales_shifts').doc(id).update(pt); touchShift(id, pt); render(); toast(ok?'اتعتمد ✅':'اترفض'); }catch(e){ toast('تعذر: '+(e&&e.code)); } },
   async bonus(empId, weekKey, ok, amount, score){ const e = empById(empId); if(!e) return; try{ await db.collection('sales_bonus_week').doc('bw_'+empId+'_'+weekKey).set({ employeeId:empId, employeeName:e.name||'', branch:e.branch||'', weekKey, amount: ok?amount:0, score, status: ok?'approved':'rejected', decidedAt: Date.now(), decidedBy:'office2', ts: Date.now() }, { merge:true }); toast(ok?'اتعتمد ✅':'اتلغى'); }catch(e){ toast('تعذر: '+(e&&e.code)); } },
   async order(id, ok){
     const o = D.staffOrders.find(x=> x.id===id); if(!o) return;
@@ -533,7 +617,7 @@ function inboxItems(){
   const out = []; const now = Date.now();
   D.leaves.filter(l=> l.status==='pending').forEach(l=> out.push({ kind:'leave', ts:l.ts, l }));
   D.shifts.filter(s=> s.clockOutTs && s.otRequiresApproval && s.overtimeDecision==='pending' && !s.bankAutoEnd && (Number(s.overtimeMinutes)||0) > 120 && !TimeBank.enabledFor(timeCfg((empById(s.employeeId)||{}).branch), s.clockInTs)).forEach(s=> out.push({ kind:'ot', ts:s.clockOutTs, s }));
-  activeEmps().filter(e=>!isSetup(e)).forEach(e=>{ const cfg = TimeBank.cfgOf(timeCfg(e.branch)); if(cfg.bonusApproval !== 'manual') return; const r = caiMonthRange(now); monthBonuses(e, { start: r.start - 31*DAY, end: r.end }).filter(x=> x.decision==='pending').forEach(x=> out.push({ kind:'bonus', ts:x.w.end, e, x })); });
+  if(ready(['settings','shifts:hist','shifts:live','points:hist','points:live','ratings','leaves','bonus'])) activeEmps().filter(e=>!isSetup(e)).forEach(e=>{ const cfg = TimeBank.cfgOf(timeCfg(e.branch)); if(cfg.bonusApproval !== 'manual') return;   /* v25: الحافز بيتحسب من البيانات كلها — مش من نصها */ const r = caiMonthRange(now); monthBonuses(e, { start: r.start - 31*DAY, end: r.end }).filter(x=> x.decision==='pending').forEach(x=> out.push({ kind:'bonus', ts:x.w.end, e, x })); });
   D.staffOrders.filter(o=> (o.status||'pending')==='pending').forEach(o=> out.push({ kind:'order', ts:o.ts, o }));
   return out.sort((a,b)=> (b.ts||0)-(a.ts||0));
 }
@@ -578,6 +662,7 @@ function rMoney(){
   const now = Date.now(); const t0 = bizDayStart(now), y0 = t0 - DAY;
   const seg = `<div class="seg full"><button class="${moneyTab==='today'?'on':''}" onclick="O2.moneyTab('today')">اليوم</button><button class="${moneyTab==='pay'?'on':''}" onclick="O2.moneyTab('pay')">المرتبات</button><button class="${moneyTab==='exp'?'on':''}" onclick="O2.moneyTab('exp')">المصاريف</button></div>`;
   if(moneyTab==='pay'){
+    if(!ready(PAY_KEYS)) return seg + `<div class="card"><h3>⏳ بيجيب بيانات المرتبات <small>${ldPct()}%</small></h3>${'<div class="row" style="cursor:default"><div class="n"><i class="skel big"></i><i class="skel sm"></i></div></div>'.repeat(5)}</div>`;
     const r = payPeriod(); const label = O2Pay.monthLabel(r.start); const mLabel = new Intl.DateTimeFormat('ar-EG', { month:'long', year:'numeric' }).format(r.start);
     let total = 0, paidN = 0;
     const rows = activeEmps().filter(e=> Number(e.baseSalary)>0).map(e=>{ const c = salaryOf(e, r); const bon = bonusesOf(e, r); const net = Math.round((c.netSalary + bon)*100)/100; const cm = commOf(e, r); const paid = paidOf(e, label); total += net; if(paid) paidN++;
@@ -619,8 +704,11 @@ function paySheet(empId){
       ${cm.newAmount>0?`<button class="btn p" onclick="O2.payComm('${e.id}',${cm.newPoints},${cm.newAmount},'${label}')">⭐ ادفع العمولة ${n0(cm.newAmount)}</button>`:''}
       <button class="btn" onclick="O2.addAdvance('${e.id}')">➕ سلفة</button><button class="btn" onclick="O2.addDeduction('${e.id}')">➖ خصم</button><button class="btn" onclick="O2.go('emp','${e.id}');O2.closeSheet()">👤 الملف</button></div>`);
 }
+function payNet(e, r){ return Math.round((salaryOf(e, r).netSalary + bonusesOf(e, r))*100)/100; }
 async function paySalary(empId, amount){
   const e = empById(empId); if(!e) return; const r = payPeriod(); const label = O2Pay.monthLabel(r.start);
+  if(!(await freshForPay())) return;
+  const nowNet = payNet(e, r); if(Math.abs(nowNet - amount) > 0.5){ toast('المرتب اتحدّث لـ ' + n0(nowNet) + ' ج — راجعه واصرف تاني'); paySheet(empId); return; }
   if(new Date() < r.end && !confirm('الشهر لسه مخلصش — تصرف دلوقتي؟')) return;
   if(!confirm('تأكيد صرف ' + n0(amount) + ' ج لـ ' + e.name + ' عن ' + label + '؟')) return;
   const ref = db.collection('sales_salary_payments').doc(String(e.id).replace(/[^A-Za-z0-9_-]/g,'_') + '_' + label.replace(/[^A-Za-z0-9_-]/g,'_'));
@@ -628,7 +716,7 @@ async function paySalary(empId, amount){
   catch(err){ toast(err && err.message==='__PAID__' ? 'اتصرف قبل كده — مش هيتسجل مرتين' : 'تعذر: ' + (err && err.code)); }
 }
 let _payCommBusy = {};
-async function payComm(empId, pts, amount, label){ const e = empById(empId); if(!e) return; const _k = empId + '|' + label; if(_payCommBusy[_k]){ toast('العمولة دي لسه بتتسجل…'); return; } if(!(Number(amount) > 0)){ toast('مفيش عمولة مستحقة'); return; } if(!confirm('دفع ' + n0(amount) + ' ج عمولة لـ ' + e.name + ' عن ' + pts + ' نقطة (' + label + ')؟')) return; _payCommBusy[_k] = true; setTimeout(()=>{ delete _payCommBusy[_k]; }, 8000); /* v17: ضغطتين ورا بعض = دفعة واحدة */ try{ await db.collection('sales_commission_payments').add({ employeeId:e.id, employeeName:e.name, branch:e.branch, monthLabel:label, pointsCount:pts, commissionAmount:amount, paidAt: Date.now(), paidFrom:'office2' }); toast('اتدفعت ✅'); closeSheet(); }catch(err){ toast('تعذر: ' + (err && err.code)); } }
+async function payComm(empId, pts, amount, label){ const e = empById(empId); if(!e) return; if(!(await freshForPay())) return; { const cm = commOf(e, payPeriod()); if(Math.abs(cm.newAmount - amount) > 0.009){ toast('العمولة اتحدّثت — راجعها وادفع تاني'); paySheet(empId); return; } } const _k = empId + '|' + label; if(_payCommBusy[_k]){ toast('العمولة دي لسه بتتسجل…'); return; } if(!(Number(amount) > 0)){ toast('مفيش عمولة مستحقة'); return; } if(!confirm('دفع ' + n0(amount) + ' ج عمولة لـ ' + e.name + ' عن ' + pts + ' نقطة (' + label + ')؟')) return; _payCommBusy[_k] = true; setTimeout(()=>{ delete _payCommBusy[_k]; }, 8000); /* v17: ضغطتين ورا بعض = دفعة واحدة */ try{ await db.collection('sales_commission_payments').add({ employeeId:e.id, employeeName:e.name, branch:e.branch, monthLabel:label, pointsCount:pts, commissionAmount:amount, paidAt: Date.now(), paidFrom:'office2' }); toast('اتدفعت ✅'); closeSheet(); }catch(err){ toast('تعذر: ' + (err && err.code)); } }
 function addAdvance(empId){ const e = empById(empId); if(!e) return; const v = prompt('مبلغ السلفة لـ ' + e.name + ':'); if(v===null) return; const amount = Math.round((Number(v)||0)*100)/100; if(!(amount>0)){ toast('مبلغ مش صح'); return; } const reason = prompt('السبب:') || ''; if(!reason){ toast('لازم سبب'); return; }
   db.collection('sales_advances').add({ employeeId:e.id, employeeName:e.name, branch:e.branch, amount, date: caiKey(Date.now()), ts: Date.now(), reason, manual:true, source:'owner_manual' }).then(()=>{ toast('اتسجلت السلفة ✅'); closeSheet(); }).catch(err=> toast('تعذر: ' + (err && err.code))); }
 function addDeduction(empId){ const e = empById(empId); if(!e) return; const v = prompt('مبلغ الخصم بالجنيه لـ ' + e.name + ':'); if(v===null) return; const amount = Math.round((Number(v)||0)*100)/100; if(!(amount>0)){ toast('مبلغ مش صح'); return; } const reason = prompt('السبب (بيظهر في كشف المرتب):') || ''; if(!reason){ toast('لازم سبب'); return; }

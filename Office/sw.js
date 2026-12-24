@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echarpe-office-v797';
+const CACHE_NAME = 'echarpe-office-v798';
 self.addEventListener('install', (e)=> self.skipWaiting());
 self.addEventListener('activate', (e)=>{
   e.waitUntil(
@@ -7,9 +7,14 @@ self.addEventListener('activate', (e)=>{
     ).then(()=> self.clients.claim())
   );
 });
-// network-first زي باقي التطبيقات
+// network-first زي باقي التطبيقات — إلا الملفات اللي ليها رقم نسخة (?v= أو مكتبة Firebase برقمها): مبتتغيرش، فبتفتح من الجهاز فورًا
+const VERSIONED = /[?&]v=\d|gstatic\.com\/firebasejs\/\d/;
 self.addEventListener('fetch', (e)=>{
   if(e.request.method !== 'GET') return;
+  if(VERSIONED.test(e.request.url)){
+    e.respondWith(caches.open(CACHE_NAME).then((c)=> c.match(e.request).then((hit)=> hit || fetch(e.request).then((res)=>{ if(res.ok || res.type === 'opaque') c.put(e.request, res.clone()).catch(()=>{}); return res; }))));
+    return;
+  }
   e.respondWith(
     fetch(e.request).then((res)=>{
       const copy = res.clone();

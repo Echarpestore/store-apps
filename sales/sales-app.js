@@ -8583,7 +8583,10 @@ async function bankFinalizeForgotten(opt){
       const patch = { clockOutTs: fix.clockOutTs, shiftMinutes: fix.shiftMinutes, overtimeMinutes: 0, overtimeApprovedMin: 0, overtimeDecision: 'none',
         earlyMin: 0, earlyHours: 0, forgotClockOut: true, needsClockOutReview: false, bankAutoEnd: true, bankAutoReason: fix.reason, bankAutoAt: now,
         ...(opt.force ? { bankAutoBy: 'owner_bulk' } : {}) };
-      await updateDoc(doc(db, 'sales_shifts', s.id), patch);
+      // 🔴 v667: القايمة ممكن تكون من كاش الجهاز (شيفت كان مفتوح آخر مرة) — نقرا الشيفت من السيرفر الأول، ولو الموظف سجّل انصرافه منكتبش فوقه
+      const ref = doc(db, 'sales_shifts', s.id); let cur = null, wrote = false;
+      await runTransaction(db, async tx=>{ const d = await tx.get(ref); cur = d.exists() ? d.data() : null; wrote = !!cur && !cur.bankAutoEnd && !cur.voided && (cur.clockOutTs||null) === (s.clockOutTs||null); if(wrote) tx.update(ref, patch); });
+      if(!wrote){ if(cur) Object.assign(s, lf431Slim({...cur})); continue; }
       Object.assign(s, patch);
       out.done++;
     }catch(e){ out.failed++; console.warn('bank fix', s.id, e && e.code); }
@@ -9123,7 +9126,9 @@ function overtimeReviewRow(emp, c, paid, shifts, graceLateMin){
   const nowNet = (Number(c.overtimePay)||0) - (Number(c.timeCreditDeduction)||0);
   const a = paid && paid.payrollAudit;
   const diff = a ? Math.round((nowNet - ((Number(a.overtimePay)||0) - (Number(a.timeCreditDeduction)||0)))*100)/100 : null;
-  return { id:emp.id, name:emp.name, ...x, pay:Number(c.overtimePay)||0, paid:!!paid, paidOvertime:a ? (Number(a.overtimePay)||0) : null, diff };
+  // انصراف اتسجّل بصورة، والسيستم كتب فوقه «نسيان» — الوقت الحقيقي ضاع، محتاج المالك يراجعه (v667)
+  const lostOut = (shifts||[]).filter(s=> s && s.employeeId===emp.id && s.bankAutoEnd && !s.voided && (s.clockOutPhoto || s._has_clockOutPhoto) && (!c.bank.rows || c.bank.rows.some(r=> r.id===s.id))).map(s=> caiDayKey(s.clockInTs).slice(8)).sort();
+  return { id:emp.id, name:emp.name, ...x, lostOut, pay:Number(c.overtimePay)||0, paid:!!paid, paidOvertime:a ? (Number(a.overtimePay)||0) : null, diff };
 }
 window.overtimeReviewRow = overtimeReviewRow;
 function overtimeReviewHtml(emps, range, periodLabel, calcOf){
@@ -9142,6 +9147,7 @@ function overtimeReviewHtml(emps, range, periodLabel, calcOf){
       <div style="margin-top:3px">زاد ${h(r.plusMin)} (${r.plusDays} يوم) · ناقص ${h(r.minusMin)} (${r.minusDays} يوم)</div>
       ${r.allowedLateMin?`<div style="color:var(--sub)">منهم ${h(r.allowedLateMin)} تأخير جوه السماح (${grace} د)</div>`:''}
       ${r.forgotCount?`<div style="color:var(--sub)">${r.forgotCount} شيفت نسي فيه الانصراف — من غير أوفرتايم</div>`:''}
+      ${r.lostOut&&r.lostOut.length?`<div style="color:#f59e0b;font-weight:800">⚠️ ${r.lostOut.length} شيفت فيه صورة انصراف بس السيستم قفله «نسيان» (أيام ${r.lostOut.join('، ')}) — راجع الوقت وعدّله</div>`:''}
       ${r.reviewCount?`<div style="color:var(--sub)">${r.reviewCount} شيفت مستني مراجعة — مش محسوب</div>`:''}
       ${r.diff>0.5?`<div style="color:#f59e0b;font-weight:800">اتصرف المرتب — فرق مستحق له: ${_payMoney(r.diff)}</div>`:''}
     </div>`).join('')}</details>`;

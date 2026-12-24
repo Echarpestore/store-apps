@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../office2/office2.css?v=4">
+<link rel="stylesheet" href="../office2/office2.css?v=5">
 </head>
 <body>
 <!-- 🔐 البوابة: حساب Firebase + كود المالك (نفس office_gate بتاع Office القديم) -->
@@ -34,8 +34,9 @@
 
 <div id="app" class="app" style="display:none">
   <header class="top">
-    <div><b id="hTitle">اليوم</b><small id="hSub">—</small></div>
+    <div><b id="hTitle">اليوم</b><small id="hSub">—</small><span id="ldTxt"></span></div>
     <div class="top-r"><span id="syncDot" class="dot" title="الاتصال"></span><button id="btnOld" class="icon" title="Office القديم">⋯</button></div>
+    <div id="ldBar"><i></i></div>
   </header>
   <main id="screen" class="screen"></main>
   <nav class="tabbar" id="tabbar">
@@ -56,7 +57,7 @@
 <script src="../sales/time-bank.js?v=664"></script>
 <script src="../office2/payroll.js?v=4"></script>
 <script src="../kb-layout.js?v=1"></script>
-<script src="../office2/office2.js?v=24"></script>
+<script src="../office2/office2.js?v=25"></script>
 <script src="../office2/m-tasks.js?v=1"></script>
 <script src="../office2/m-short.js?v=1"></script>
 <script src="../office2/m-incidents.js?v=1"></script>
