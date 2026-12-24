@@ -2215,7 +2215,8 @@ async function registerNewCustomer(){
     document.getElementById('customerPhone').value = phone;
   }
   try{
-    await db.collection(TEST_CUSTOMERS).doc(phone).set({ name, phone, points:0, branch: currentBranch, createdAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true });
+    await db.collection(TEST_CUSTOMERS).doc(phone).set({ name, phone, points:0, branch: currentBranch, createdAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true });
+    try{ window.POSLocalSearchCache?.upsertCustomer({ id:phone, name, phone, branch:currentBranch, updatedAtMs:Date.now() }, currentBranch).catch(()=>{}); }catch(e){}
     document.getElementById('customerInfo').textContent = `اتسجل عميل جديد: ${name}`;
     document.getElementById('newCustomerRow').style.display = 'none';
     showToast('اتسجل العميل ✅');
@@ -3158,7 +3159,7 @@ async function _capAutoRegisterCore(phone, name){
     const cur = await ref.get();
     if(!cur.exists){
       await ref.set({ name: name, phone: ph, points: 0, branch: currentBranch, source: 'kiosk_self',
-                      createdAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true });
+                      createdAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true });
       try{ if(typeof _logActivity === 'function') _logActivity('customer_self_registered', { phone: ph, name: name }); }catch(e){}
     }
     try{

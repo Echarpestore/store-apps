@@ -1824,9 +1824,13 @@ function renderCustList(){
     }
   }
 
-  let list = custListData.filter(c=> !q || (c.name||'').toLowerCase().includes(q) || (c.phone||'').includes(q));
+  // 🔎 v797: نفس مطابقة البحث الشامل (أ/ا · ة/ه · ى/ي · المسافات · الأرقام العربي)
+  const _S = window.POSLocalSearchCache || {}, _qd = _S.digits ? _S.digits(q) : '';
+  const _nm = (n, s)=> _S.nameMatch ? _S.nameMatch(n, s) : String(n||'').toLowerCase().includes(s);
+  let list = custListData.filter(c=> !q || _nm(c.name, q) || (c.phone||'').includes(q) || (_qd.length >= 3 && String(c.phone||'').includes(_qd)));
   // ⌨️ v792: مفيش نتيجة باللي اتكتب → جرّب نفس الضغطات على اللغة التانية (الكيبورد كان على اللغة الغلط)
-  if(q && !list.length && typeof kbSwap === 'function'){ const _alt = kbSwap(q); if(_alt) list = custListData.filter(c=> (c.name||'').toLowerCase().includes(_alt)); }
+  if(q && !list.length && typeof kbSwap === 'function'){ const _alt = kbSwap(q); if(_alt) list = custListData.filter(c=> _nm(c.name, _alt)); }
+  if(q && !list.length && _S.nameNear) list = custListData.filter(c=> _S.nameNear(c.name, q));
   if(sort==='spend') list.sort((a,b)=> (b._spend||0)-(a._spend||0));
   else if(sort==='recent') list.sort((a,b)=> (b._lastTs||0)-(a._lastTs||0));
   else if(sort==='points') list.sort((a,b)=> (b[pointsFieldFor(currentBranch)]||0)-(a[pointsFieldFor(currentBranch)]||0));

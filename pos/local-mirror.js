@@ -21,10 +21,10 @@
   var KINDS = {
     sales:     { col:'sales',     memFreshMs: 30 * 1000, fullEveryMs: 24 * 3600 * 1000, deltaFields: ['createdAt', 'updatedAt'],
                  branchQueries: function(c, b){ return [ c.where('branch', '==', b) ]; }, keep: function(x, b){ return x && x.branch === b; } },
-    customers: { col:'customers', memFreshMs: 30 * 1000, fullEveryMs: 6 * 3600 * 1000,  deltaFields: ['updatedAt'],
+    customers: { col:'customers', memFreshMs: 30 * 1000, fullEveryMs: 6 * 3600 * 1000,  deltaFields: ['updatedAt', 'createdAt'],   /* العميل الجديد من التطبيق بيتكتب بـcreatedAt بس */
                  branchQueries: function(c, b){ return [ c.where('branch', '==', b), c.where('branch', '==', '') ]; }, keep: function(x, b){ return x && (x.branch === b || x.branch === '' ); } },
     /* كل العملاء (كل الفروع والبراندين) — لتقرير «تحليلات العملاء». الفرع هنا مجرد مفتاح ('*'). */
-    customersAll: { col:'customers', memFreshMs: 60 * 1000, fullEveryMs: 6 * 3600 * 1000, deltaFields: ['updatedAt'],
+    customersAll: { col:'customers', memFreshMs: 60 * 1000, fullEveryMs: 6 * 3600 * 1000, deltaFields: ['updatedAt', 'createdAt'],   /* العميل الجديد من التطبيق بيتكتب بـcreatedAt بس */
                  branchQueries: function(c){ return [ c ]; }, keep: function(x){ return !!x; } }
   };
   function ms(v){

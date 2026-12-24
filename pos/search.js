@@ -68,6 +68,7 @@ async function runGlobalSearch(q, opts){
     }
   }catch(e){ console.warn('local search', e); }
   results.kbAlt = _kbHit ? _kbAlt : '';
+  results.custTotal = Math.max(results.customers.total || 0, results.customers.length);
 
   // لو المستخدم ضغط Enter ومفيش عميل/فاتورة محليًا، نعمل fallback مستهدف فقط.
   // ده يحافظ على إمكانية إيجاد فاتورة قديمة جدًا خارج bootstrap المحلي بدون
@@ -81,6 +82,13 @@ async function runGlobalSearch(q, opts){
     }catch(e){ console.warn('remote search fallback', e); }
   }
 
+  // 🔎 v797: مفيش ولا عميل بالاسم → الأسماء القريبة (Sara = سارة)
+  if(!results.customers.length && window.POSLocalSearchCache && window.POSLocalSearchCache.searchCustomersNear){
+    results.customers = window.POSLocalSearchCache.searchCustomersNear(q, GLOBAL_SEARCH_MAX) || [];
+    results.custNear = results.customers.length > 0; results.custTotal = Math.max(results.customers.total || 0, results.customers.length);
+  }
+  results.custLoading = !!(window.POSLocalSearchCache && window.POSLocalSearchCache.customersReady && !window.POSLocalSearchCache.customersReady() && navigator.onLine !== false);
+
   if(seq !== _globalSearchSeq) return; // نتيجة بحث قديم وصلت بعد كتابة جديدة
   renderGlobalSearchResults(q, results, opts);
 }
@@ -91,8 +99,8 @@ function renderGlobalSearchResults(q, results, opts){
   if(totalFound === 0){
     const hint = (opts && opts.allowRemoteFallback)
       ? ''
-      : '<div style="margin-top:6px;font-size:10px;color:#aaa;">لو بتدور على فاتورة قديمة جدًا اضغط Enter للبحث على السيرفر مرة واحدة.</div>';
-    box.innerHTML = '<div style="padding:14px; color:#888; font-size:12px; text-align:center;">مفيش نتائج لـ "' + q + '"' + hint + '</div>';
+      : '<div style="margin-top:6px;font-size:10px;color:#aaa;">لو بتدور على عميل أو فاتورة قديمة اضغط Enter للبحث على السيرفر.</div>';
+    box.innerHTML = '<div style="padding:14px; color:#888; font-size:12px; text-align:center;">مفيش نتائج لـ "' + q + '"' + (results.custLoading ? '<div style="margin-top:6px;font-size:12px;font-weight:800;color:#7a4b00;">⏳ العملاء لسه بيتحمّلوا على الجهاز — جرّب تاني بعد شوية</div>' : '') + hint + '</div>';
     return;
   }
 
@@ -107,12 +115,13 @@ function renderGlobalSearchResults(q, results, opts){
       </div>`).join('');
   }
   if(results.customers.length){
-    html += `<div style="padding:8px 12px; font-weight:800; font-size:11px; color:#5c7a3a; background:#f3f6ea;">👤 عملاء</div>`;
+    html += `<div style="padding:8px 12px; font-weight:800; font-size:11px; color:#5c7a3a; background:#f3f6ea;">👤 ${results.custNear ? 'أسماء قريبة من اللي كتبته' : 'عملاء'}</div>`;
     html += results.customers.map(c=> `
       <div onclick="closeGlobalSearchAnd(()=>openCustomerProfile('${c.phone}'))" style="padding:10px 12px; border-bottom:1px solid #eee; cursor:pointer; display:flex; justify-content:space-between;">
-        <span style="font-weight:700; font-size:13px;">${c.name || 'بدون اسم'}</span>
+        <span style="font-weight:700; font-size:13px;">${c.name || 'بدون اسم'}${c.branch !== undefined && c.branch !== currentBranch ? ' <small style="color:#888;font-weight:600;">· ' + (c.branch || 'التطبيق') + '</small>' : ''}</span>
         <span style="color:#888; font-size:12px;">📞 ${c.phone}</span>
       </div>`).join('');
+    if(results.custTotal > results.customers.length) html += `<div class="gs-more" style="padding:8px 12px;font-size:12px;font-weight:800;color:#7a4b00;background:#fff3d6;">وفيه ${results.custTotal - results.customers.length} كمان — اكتب باقي الاسم أو الرقم</div>`;
   }
   if(results.invoices.length){
     html += `<div style="padding:8px 12px; font-weight:800; font-size:11px; color:#5c7a3a; background:#f3f6ea;">🧾 فواتير</div>`;
