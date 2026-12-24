@@ -5999,9 +5999,9 @@ function ofComputeSalary(emp, periodStart, end, data){
   const _bankOnHere = (typeof TimeBank!=='undefined') && TimeBank.enabledFor(cfg, start.getTime()) && !ofIsSetupShift(emp,data.shiftDefs);
   let tcSummary;
   if(_bankOnHere){
-    const _req=function(sh){ const d=((data.shiftDefs||{})[sh.attendanceShiftKey])||{}; const st=sh.scheduledStartTime||d.start, en=sh.scheduledEndTime||d.end;
+    const _req=function(sh){ if(Number(emp.shiftHours)>=4) return TimeBank.requiredFor(0,emp.shiftHours); const d=((data.shiftDefs||{})[sh.attendanceShiftKey])||{}; const st=sh.scheduledStartTime||d.start, en=sh.scheduledEndTime||d.end;
       if(!/^\d{1,2}:\d{2}$/.test(String(st))||!/^\d{1,2}:\d{2}$/.test(String(en))) return 0;
-      const m=function(x){ const a=String(x).split(':').map(Number); return a[0]*60+(a[1]||0); }; let v=m(en)-m(st); if(v<=0) v+=1440; return v>16*60?0:v; };
+      const m=function(x){ const a=String(x).split(':').map(Number); return a[0]*60+(a[1]||0); }; let v=m(en)-m(st); if(v<=0) v+=1440; return TimeBank.requiredFor(v>16*60?0:v,emp.shiftHours); };   // 8 ساعات إلا اللي ليه «ساعات الشيفت»
     bank=TimeBank.monthSummary(rangeShifts,cfg,_req,{dayOffKeys:((att&&att.workedDayOffDates)||[]).map(function(x){return x.date;})}); const bm=TimeBank.money(bank.balanceMin,hourlyRate); bank.money=bm;
     _otMin=bm.overtimeMin; _otPay=bm.overtimePay;
     tcSummary=ofMonthlyTimeSummary(tcEntries.filter(function(x){ return x.type!=='late'&&x.type!=='early'; }),cfg);

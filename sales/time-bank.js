@@ -68,6 +68,29 @@
     }catch(e){ return d.toISOString().slice(0, 10); }
   }
 
+  /* ⏱️ v664 (24-12) — المطلوب من الموظف في اليوم = 8 ساعات، إلا اللي المالك كتب له «ساعات الشيفت» (مثلًا 9).
+     قبل كده المطلوب كان بيتاخد من المعاد المكتوب زي ما هو: معاد 12:00 ← 22:00 (بداية خاصة + نهاية الشيفت العامة)
+     كان بيطلب 10 ساعات، فاللي يشتغل 9 ساعات كان بيطلع «ناقص ساعة» بدل ساعة أوفرتايم — مع إن رسالة الانصراف
+     بتقول له «الإضافي اتعتمد»، وسعر الساعة نفسه محسوب على 8 ساعات. معاد أقصر من 8 ساعات زي ما هو. */
+  function requiredFor(schedMin, shiftHours){
+    var h = Number(shiftHours); if(h >= 4 && h <= 14) return Math.round(h * 60);
+    var m = Number(schedMin) || 0; return (m > 480 || !(m > 0)) ? 480 : m;   // معاد مش مكتوب = 8 ساعات برضه (كان 8:15 → «ناقص 15 د» كل يوم)
+  }
+  /* 🔎 v664 — ليه الأوفرتايم طلع كده: الزيادة كلها · النقص اللي أكل منها · الباقي. للعرض بس (مبيغيّرش حساب). */
+  function explain(sum, shifts, graceLateMin){
+    var out = { plusMin: 0, minusMin: 0, balanceMin: 0, plusDays: 0, minusDays: 0, forgotCount: 0, allowedLateMin: 0, reviewCount: 0 };
+    if(!sum) return out;
+    out.plusMin = sum.plusMin; out.minusMin = sum.minusMin; out.balanceMin = sum.balanceMin; out.forgotCount = sum.forgotCount;
+    var by = {}; (shifts || []).forEach(function(s){ if(s) by[s.id] = s; });
+    (sum.rows || []).forEach(function(r){
+      if(!r.counted){ if(r.reason === 'needs_review') out.reviewCount++; return; }
+      if(r.delta > 0) out.plusDays++; else if(r.delta < 0) out.minusDays++;
+      var s = by[r.id], l = Number(s && s.lateMinutes) || 0;
+      if(r.reason !== 'same_day' && r.reason !== 'manual' && r.delta < 0 && s && !s.lateExcused && l > 0 && l <= (Number(graceLateMin) || 0)) out.allowedLateMin += Math.min(l, -r.delta);
+    });
+    return out;
+  }
+
   /* ---------- الشيفت الواحد ---------- */
   // shift: {clockInTs, clockOutTs, shiftMinutes, lateMinutes, forgotClockOut, bankAutoEnd, needsClockOutReview, manual, voided}
   // requiredMin: المطلوب من معاده (0 = مش معروف)
@@ -262,7 +285,7 @@
 
   function fmtMin(m){ m = Math.round(Number(m) || 0); var s = m < 0 ? '−' : (m > 0 ? '+' : ''); m = Math.abs(m); var h = Math.floor(m / 60), r = m % 60; return s + (h ? h + ' س' + (r ? ' ' : '') : '') + (r || !h ? r + ' د' : ''); }
 
-  var TB = { DEFAULTS: DEFAULTS, cfgOf: cfgOf, enabledFor: enabledFor, keyOf: keyOf, bonusWeekOk: bonusWeekOk, shiftDelta: shiftDelta, monthSummary: monthSummary, money: money,
+  var TB = { DEFAULTS: DEFAULTS, cfgOf: cfgOf, enabledFor: enabledFor, keyOf: keyOf, bonusWeekOk: bonusWeekOk, shiftDelta: shiftDelta, monthSummary: monthSummary, money: money, requiredFor: requiredFor, explain: explain,
     forgottenFix: forgottenFix, isForgottenOpen: isForgottenOpen, weekBonus: weekBonus, weeksBefore: weeksBefore, weeklyPointStats: weeklyPointStats, autoTarget: autoTarget, targetFor: targetFor, weeksInPeriod: weeksInPeriod, currentWeek: currentWeek, lateAlerts: lateAlerts, fmtMin: fmtMin };
   if(typeof window !== 'undefined') window.TimeBank = TB;
   if(typeof module !== 'undefined' && module.exports) module.exports = TB;

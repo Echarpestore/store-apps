@@ -14,6 +14,6 @@ ok(Object.keys(real).length === 0, 'مفيش كلام باهت/مش مقروء �
 ok(out.extra.collapsed === false && out.extra.h > 300, 'البند بيفتح محتواه على طول (كان مطوي ومحتاج ضغطة زيادة)');
 ok(out.afterHeadClick === false, 'سلبي: الضغط على عنوان البانل مبيطويهوش');
 ok(/255, 255, 255/.test(out.extra.bg), 'البانل خلفيته بيضا');
-ok(/سارة/.test(out.extra.txt) && /4200/.test(out.extra.txt) && /11,786\.50/.test(out.extra.txt), 'سلبي: أرقام الرواتب زي ما هي (العرض بس اللي اتغيّر)');
+ok(/سارة/.test(out.extra.txt) && /4200/.test(out.extra.txt) && /11,664\.38/.test(out.extra.txt), 'سلبي: أرقام الرواتب زي ما هي (العرض بس اللي اتغيّر)');
 ok(!out.errs.length, 'مفيش أخطاء JS: ' + out.errs.join(' | '));
 console.log(`\n${fail ? '❌' : '✅'} sales admin light v2: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

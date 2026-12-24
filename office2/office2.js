@@ -172,8 +172,9 @@ function saleMs(s){
 function shiftEmp(shift, emp){ const d = shiftDefs(emp && emp.branch)[shift.attendanceShiftKey] || {}; return shift.scheduledStartTime ? Object.assign({}, emp||{}, { scheduledStartTime: shift.scheduledStartTime, scheduledEndTime: shift.scheduledEndTime || d.end || (emp&&emp.scheduledEndTime) }) : (emp||{}); }
 function startEndHM(emp){ const d = shiftDefs(emp.branch)[emp.shift] || {}; return { s: emp.scheduledStartTime || d.start || '', e: emp.scheduledEndTime || d.end || '' }; }
 function requiredMin(shift, emp){
+  if(Number(emp && emp.shiftHours) >= 4) return TimeBank.requiredFor(0, emp.shiftHours);
   const se = startEndHM(shiftEmp(shift, emp)); if(!/^\d{1,2}:\d{2}$/.test(se.s) || !/^\d{1,2}:\d{2}$/.test(se.e)) return 0;
-  let m = hm2min(se.e) - hm2min(se.s); if(m <= 0) m += 1440; return m > 16*60 ? 0 : m;
+  let m = hm2min(se.e) - hm2min(se.s); if(m <= 0) m += 1440; return TimeBank.requiredFor(m > 16*60 ? 0 : m, emp && emp.shiftHours);   // v22: 8 ساعات إلا اللي ليه «ساعات الشيفت»
 }
 function expectedEnd(shift, emp){
   const se = startEndHM(shiftEmp(shift, emp)); if(!/^\d{1,2}:\d{2}$/.test(se.e)) return null;

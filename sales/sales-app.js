@@ -8431,7 +8431,7 @@ function _bankShiftEmp(shift, emp){
     : (emp || {});
 }
 function _bankReqMin(shift, emp){
-  try{ return scheduledShiftMinutes(_bankShiftEmp(shift, emp), complianceCfg, caiDayKey(shift.clockInTs)); }catch(e){ return 0; }
+  try{ const m = scheduledShiftMinutes(_bankShiftEmp(shift, emp), complianceCfg, caiDayKey(shift.clockInTs)); return TimeBank.requiredFor(m, emp && emp.shiftHours); }catch(e){ return 0; }   // v664: 8 ساعات إلا اللي ليه «ساعات الشيفت»
 }
 function bankMonthFor(emp, startMs, endMs, shiftsSrc, opt){
   const rows = (shiftsSrc || allShifts).filter(s=> s && s.employeeId===emp.id && s.clockInTs >= startMs && s.clockInTs <= endMs);
@@ -8921,7 +8921,10 @@ function renderSalaryPanel(){
   renderPayrollBranchSummary(periodLabel, emps);
   if(!emps.length){ wrap.innerHTML = '<div class="empty">لسه مفيش موظفين</div>'; return; }
   let _alerts = ''; try{ _alerts = bankPendingBonusesHtml() + bankAlertsHtml(); }catch(e){}
-  wrap.innerHTML = _alerts + emps.map(e=>{
+  let _ot = ''; try{ _ot = overtimeReviewHtml(emps, range, periodLabel); }catch(e){ console.warn('ot review', e); }
+  const _otOpen = !!(document.getElementById('otReviewBox') && document.getElementById('otReviewBox').open);
+  if(_otOpen) _ot = _ot.replace('<details id="otReviewBox"', '<details open id="otReviewBox"');
+  wrap.innerHTML = _ot + _alerts + emps.map(e=>{
     if(!e.baseSalary){
       return `<div class="emp-row" style="padding:13px;"><div class="n">${e.name}</div><div class="meta">لسه مفيش مرتب أساسي</div></div>`;
     }
@@ -9043,6 +9046,37 @@ function bankPendingBonusesHtml(){
   if(!items.length) return '';
   if(autoMode) return `<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:14px;padding:10px 12px;margin-bottom:10px;font-size:12.5px"><b>🎁 حوافز الأسبوع — اتعتمدت تلقائي (${items.length})</b> <small style="color:var(--sub)">بتدخل المرتب وبتظهر للموظفة من غير ما تعمل حاجة · تقدر تلغي أي واحدة</small>${items.map(({e,w})=>`<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap"><span style="flex:1"><b>${_payEsc(e.name)}</b> · أسبوع ${w.key.slice(5)} · ${w.score}/100 (التزام ${w.parts.commit} · تقييم ${w.parts.rating} · مبيعات ${w.parts.sales}) → <b>${w.amount} ج</b></span><button onclick="bankDecideBonus('${e.id}','${w.key}',false,0,${w.score})" style="border:0;border-radius:9px;background:#3b3b46;color:#fff;padding:6px 10px;font-family:inherit;font-weight:800;cursor:pointer">✖ إلغاء</button></div>`).join('')}</div>`;
   return `<div style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);border-radius:14px;padding:10px 12px;margin-bottom:10px;font-size:12.5px"><b>🎁 حوافز أسبوعية مستنية اعتمادك (${items.length})</b>${items.map(({e,w})=>`<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap"><span style="flex:1"><b>${_payEsc(e.name)}</b> · أسبوع ${w.key.slice(5)} · ${w.score}/100 (التزام ${w.parts.commit} · تقييم ${w.parts.rating} · مبيعات ${w.parts.sales}) → <b>${w.amount} ج</b></span><button onclick="bankDecideBonus('${e.id}','${w.key}',true,${w.amount},${w.score})" style="border:0;border-radius:9px;background:#16a866;color:#fff;padding:6px 10px;font-family:inherit;font-weight:800;cursor:pointer">✅ اعتمد</button><button onclick="bankDecideBonus('${e.id}','${w.key}',false,0,${w.score})" style="border:0;border-radius:9px;background:#3b3b46;color:#fff;padding:6px 10px;font-family:inherit;font-weight:800;cursor:pointer">✖ ارفض</button></div>`).join('')}</div>`;
+}
+/* 🔎 v664 (24-12) — «أغلب الموظفين متحسبش ليهم ساعات إضافية»: جدول واحد يقول لكل موظف زاد كام، وإيه اللي أكل الزيادة،
+   واتدفع له كام. لو المرتب اتصرف والحساب الجديد أعلى → الفرق المستحق بيبان. عرض بس، مبيكتبش حاجة. */
+function overtimeReviewRow(emp, c, paid, shifts, graceLateMin){
+  if(!c || !c.bank) return null;
+  const x = TimeBank.explain(c.bank, shifts, graceLateMin);
+  const nowNet = (Number(c.overtimePay)||0) - (Number(c.timeCreditDeduction)||0);
+  const a = paid && paid.payrollAudit;
+  const diff = a ? Math.round((nowNet - ((Number(a.overtimePay)||0) - (Number(a.timeCreditDeduction)||0)))*100)/100 : null;
+  return { id:emp.id, name:emp.name, ...x, pay:Number(c.overtimePay)||0, paid:!!paid, paidOvertime:a ? (Number(a.overtimePay)||0) : null, diff };
+}
+window.overtimeReviewRow = overtimeReviewRow;
+function overtimeReviewHtml(emps, range, periodLabel){
+  if(!(typeof _bankOn==='function'?_bankOn:()=>false)(range.start.getTime())) return '';
+  const grace = Number(complianceCfg.lateGraceMin)||0;
+  const rows = emps.filter(e=> e.baseSalary && !isSetupShift(e)).map(e=>{ try{
+    return overtimeReviewRow(e, computeSalary(e, range.start, range.end), allSalaryPayments.find(p=> p.employeeId===e.id && p.periodLabel===periodLabel), allShifts, grace);
+  }catch(_){ return null; } }).filter(Boolean);
+  if(!rows.length) return '';
+  const h = m => TimeBank.fmtMin(m).replace(/^[+−]/,'');
+  const due = rows.filter(r=> r.diff > 0.5);
+  return `<details id="otReviewBox" style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;font-size:12.5px"><summary style="cursor:pointer;font-weight:800">⏱️ مراجعة الأوفرتايم — ${_payEsc(payPeriodLabelAr(periodLabel))}${due.length?` <span style="color:#f59e0b">· ${due.length} ليهم فرق</span>`:''}</summary>
+    <div style="color:var(--sub);margin:6px 0">زاد = كل الدقايق فوق شيفته · ناقص = تأخير أو مشي بدري · الأوفرتايم المدفوع = الفرق بينهم</div>
+    ${rows.map(r=>`<div style="padding:9px 0;border-top:1px solid var(--line);cursor:pointer" onclick="openPayrollBankDetails('${r.id}','${periodLabel}')">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${_payEsc(r.name)}</b><b style="color:${r.balanceMin>0?'var(--good)':'var(--bad)'}">${r.balanceMin>0?'أوفرتايم '+h(r.balanceMin)+' = '+_payMoney(r.pay):'مفيش أوفرتايم'}</b></div>
+      <div style="margin-top:3px">زاد ${h(r.plusMin)} (${r.plusDays} يوم) · ناقص ${h(r.minusMin)} (${r.minusDays} يوم)</div>
+      ${r.allowedLateMin?`<div style="color:var(--sub)">منهم ${h(r.allowedLateMin)} تأخير جوه السماح (${grace} د)</div>`:''}
+      ${r.forgotCount?`<div style="color:var(--sub)">${r.forgotCount} شيفت نسي فيه الانصراف — من غير أوفرتايم</div>`:''}
+      ${r.reviewCount?`<div style="color:var(--sub)">${r.reviewCount} شيفت مستني مراجعة — مش محسوب</div>`:''}
+      ${r.diff>0.5?`<div style="color:#f59e0b;font-weight:800">اتصرف المرتب — فرق مستحق له: ${_payMoney(r.diff)}</div>`:''}
+    </div>`).join('')}</details>`;
 }
 function bankAlertsHtml(){
   if(!(typeof _bankOn==='function'?_bankOn:()=>false)()) return '';
