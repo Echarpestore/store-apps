@@ -158,6 +158,30 @@ function boot(){
   document.querySelectorAll('#tabbar button').forEach(b=> b.onclick = ()=> go(b.dataset.s));
   document.getElementById('btnOld').onclick = ()=> go('more');
   setInterval(()=>{ if(screenName==='today') render(); }, 60000);
+  loadChat();
+}
+/* 💬 v24 (طلب المالك 24-12) — شات العملاء في Office: نفس ملفات الكاشير/المبيعات. بيتحمّل بعد البوابة (كود المالك) بس. */
+const loadJs = (src)=> new Promise((ok, no)=>{ const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.body.appendChild(s); });
+async function loadChat(){
+  window.db = db; window.CC_BAR_PERSIST = true; window.ccEnableNotif = pushOn;
+  try{ for(const f of ['chat-core.js?v=1', 'chat-time.js?v=679', 'chat-alert.js?v=763', 'chat-staff-ui.js?v=791']) await loadJs('../pos/' + f); }catch(e){ console.warn('chat load'); }
+}
+/* 🔔 إشعارات توصل والبرنامج مقفول — نفس تسجيل Office القديم (pos_test_settings/office_push.list) */
+const VAPID = 'BLKGot1x5UyHYfGqK24sIxT3Wesnyq-wOt68l77CAS45-FA5giCDs3KbhG0h5rJ5FSGVjTIuCsoIOjyA4EPzFcc';
+function pushToken(){ try{ return (typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('office_fcm')) || ''; }catch(e){ return ''; } }
+async function pushOn(){
+  if(typeof Notification === 'undefined' || !('serviceWorker' in navigator)) return alert('على الآيفون: افتح Office من Safari ← مشاركة ← «إضافة للشاشة الرئيسية»، وافتحه من الأيقونة، وبعدها فعّل الإشعارات.');
+  try{
+    if(await Notification.requestPermission() !== 'granted') return alert('الإشعارات مقفولة — اسمح بيها من إعدادات الموبايل لـ Office وجرّب تاني.');
+    if(!firebase.messaging) await loadJs('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
+    const reg = await navigator.serviceWorker.ready;
+    const token = await firebase.messaging().getToken({ vapidKey: VAPID, serviceWorkerRegistration: reg }); if(!token) throw new Error('no-token');
+    const ref = db.collection('pos_test_settings').doc('office_push'), prev = localStorage.getItem('office_fcm');
+    await db.runTransaction(async tx=>{ const d = await tx.get(ref); const x = d.exists ? (d.data()||{}) : {};
+      const list = (Array.isArray(x.list) ? x.list : []).filter(y=> y && y.token && y.token !== token && y.token !== prev); list.push({ token, ts: Date.now(), ua: (navigator.userAgent||'').slice(0,80) });
+      tx.set(ref, { list: list.slice(-10) }, { merge:true }); });
+    localStorage.setItem('office_fcm', token); toast('الإشعارات اتفعّلت 🔔'); render();
+  }catch(e){ console.warn('push', e); alert('الإشعارات ماتفعّلتش: ' + ((e && (e.code || e.message)) || '')); }
 }
 function setSync(ok){ const d = document.getElementById('syncDot'); if(d) d.className = 'dot ' + (ok ? 'ok' : 'off'); }
 function toast(t){ const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(()=> el.classList.remove('on'), 2200); }
@@ -807,6 +831,7 @@ function allTiles(){
   if(rest.length) groups.push(['تاني', rest]);
   return { items, groups: groups.filter(g=> g[1].length) };
 }
+O2.pushOn = pushOn;
 O2.allFilter = (q)=>{ q = String(q||'').trim().toLowerCase(); let any = 0; const alt = (q && typeof kbSwap === 'function') ? kbSwap(q) : '';   // ⌨️ الكيبورد على اللغة الغلط
   document.querySelectorAll('.all-grp').forEach(g=>{ let n = 0; g.querySelectorAll('.all-t').forEach(t=>{ const k = String(t.dataset.k||'').toLowerCase(); const hit = !q || k.indexOf(q) >= 0 || (alt && k.indexOf(alt) >= 0); t.style.display = hit ? '' : 'none'; if(hit) n++; }); g.style.display = n ? '' : 'none'; any += n; });
   const e = document.getElementById('allEmpty'); if(e) e.style.display = any ? 'none' : 'block'; };
@@ -818,6 +843,7 @@ function rMore(){
     <div id="allEmpty" class="all-empty">مفيش نتيجة</div>
     <div class="card">
     ${bioSupported() && gateHash ? (bioRec() ? `<div class="row" onclick="O2.bioForget()"><div class="n"><b>👆 الدخول بالبصمة / Face ID</b><small>مفعّل على الجهاز ده — دوس عشان تشيله</small></div><span class="pill p-good">مفعّل</span></div>` : `<div class="row" onclick="O2.bioEnroll()"><div class="n"><b>👆 الدخول بالبصمة / Face ID</b><small>بدل ما تكتب الكود كل مرة — على الجهاز ده بس</small></div><span class="pill p-acc">فعّل ›</span></div>`) : ''}
+    <div class="row" onclick="O2.pushOn()"><div class="n"><b>🔔 إشعارات الموبايل</b><small>رسايل العملاء وطلبات الموظفين — حتى والبرنامج مقفول</small></div><span class="pill ${pushToken() ? 'p-good">مفعّل' : 'p-gray">فعّل ›'}</span></div>
     <div class="row" onclick="O2.oldOffice()"><div class="n"><b>🗂️ Office القديم</b><small>الشاشة القديمة زي ما هي — لو احتجت حاجة لسه مش هنا</small></div><span class="pill p-gray">افتح ›</span></div>
     <div class="row" onclick="O2.logout()"><div class="n"><b>🚪 خروج</b></div></div></div>
     <div class="hint">Office · v9 · البيانات من نفس القاعدة — أي تعديل هنا بيظهر في sales وOffice فورًا</div>`;

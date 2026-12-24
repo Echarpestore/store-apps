@@ -462,6 +462,7 @@
       + '<button id="ccFMine" class="on" onclick="ccFilter(true)">فرعي</button>'
       + '<button id="ccFAll" onclick="ccFilter(false)">الكل</button>'
       + '<button id="ccFLead" onclick="ccFunnelFilter()">🔥 فرص البيع</button></div>'
+      + '<button id="ccNoRep" style="display:none;border:1px solid #2a2e39;background:none;color:#9aa1af;border-radius:99px;padding:6px 11px;font:800 11.5px inherit;font-family:inherit;cursor:pointer" onclick="ccNoReply()">✔️ مش محتاجة رد</button>'
       + '<button id="ccBlock" style="display:none;" onclick="ccBlockToggle()">⛔ حظر</button>'
       + '<button class="ccWide" id="ccWideBtn" onclick="ccWideToggle()" title="كبّر/صغّر">⛶</button>'
       + '</div>'
@@ -568,6 +569,7 @@
     document.getElementById('ccTitle').textContent = '💬 شات العملاء';
     document.getElementById('ccSub').textContent = '';
     document.getElementById('ccBlock').style.display = 'none';
+    var _nr = document.getElementById('ccNoRep'); if(_nr) _nr.style.display = 'none';
     document.getElementById('ccThread').style.display = 'none';
     document.getElementById('ccBar').style.display = 'none';
     var _bc = document.getElementById('ccTryBc'); if(_bc) _bc.value = '';
@@ -621,7 +623,7 @@
   }
 
   function ccOpenConv(id){
-    CST.activeId = id;
+    CST.activeId = id; alertRefresh();
     CST.blockArm = 0;
     document.getElementById('ccList').style.display = 'none';
     document.getElementById('ccThread').style.display = 'flex';
@@ -650,6 +652,7 @@
       +(_fs[c.funnelStage]?' · '+_fs[c.funnelStage]:'')+(c.funnelStage==='order'&&c.funnelOrderCode?' #'+c.funnelOrderCode+(c.funnelOrderCol==='atelier_orders'?' (غرفة القياس)':''):'')+(c.funnelProductName?' · '+c.funnelProductName:'');
     var bb = document.getElementById('ccBlock');
     bb.style.display = 'inline-block';
+    var nr = document.getElementById('ccNoRep'); if(nr) nr.style.display = c.lastFrom === 'cust' ? 'inline-block' : 'none';
     bb.textContent = c.blocked === true ? '✅ فك الحظر' : '⛔ حظر';
   }
 
@@ -1228,6 +1231,15 @@
     }).then(function(){ CST.sending = false; });
   }
 
+  /* ✔️ v791: آخر كلام من العميلة ومش محتاج رد («شكرًا») — بيشيل شريط «لازم ترد» عند كل الأجهزة.
+     أي رسالة جديدة منها بترجّع lastFrom='cust' فالشريط بيظهر تاني لوحده. */
+  function ccNoReply(){
+    var c = conv(); if(!c) return;
+    CDB.patchConv(c.id, { lastFrom: 'closed', unreadStaff: 0, closedBy: myName(), closedAt: Date.now() })
+      .then(function(){ toast('تمام ✅'); }).catch(function(){ toast('متحفظتش — جرّب تاني', true); });
+  }
+  window.ccNoReply = ccNoReply;
+
   /* ⛔ الحظر بضغطتين — من غير confirm/prompt (قاعدة Electron §10) */
   function ccBlockToggle(){
     var c = conv(); if(!c) return;
@@ -1254,9 +1266,11 @@
     ccApplyWidth();
     renderList();
   }
+  // 🔴 v791: قفل المحادثة من غير رد → الشريط يرجع على طول (من غير ما نستنى لقطة جديدة)
+  function alertRefresh(){ try{ if(window.ChatAlert && window.ChatAlert.update) window.ChatAlert.update(CST.convs, { open: !!CST.open, activeId: CST.activeId, branch: myBranch(), filterMine: !!CST.filterMine }); }catch(_e){} }
   function ccBack(){
     if(CST.activeId){
-      CST.activeId = null;
+      CST.activeId = null; alertRefresh();
       if(CST.msgsUnsub){ CST.msgsUnsub(); CST.msgsUnsub = null; }
       ccImgClear();
       renderList();

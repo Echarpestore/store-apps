@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echarpe-office-v796';
+const CACHE_NAME = 'echarpe-office-v797';
 self.addEventListener('install', (e)=> self.skipWaiting());
 self.addEventListener('activate', (e)=>{
   e.waitUntil(
@@ -42,7 +42,8 @@ self.addEventListener('push', (event) => {
       vibrate: [200, 80, 200],
       requireInteraction: true,          // 🔔 يفضل ظاهر لحد ما المالك يشوفه
       data: { url: (data.data && data.data.url) || './' },
-      tag: (data.data && data.data.tag) || 'office-general'
+      tag: (data.data && data.data.tag) || 'office-general',
+      renotify: true                     // رسالة تانية من نفس العميلة ترن تاني
     })
   );
 });

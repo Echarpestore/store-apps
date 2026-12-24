@@ -22,18 +22,33 @@
   var LS_MUTE  = 'cc_alert_mute_until';
 
   /* ---------- منطق خالص ---------- */
+  /* 🔴 v763 (طلب المالك 24-12: «يظهر للموظفين شريط فوق إنه لازم يرد»): الشريط كان بيختفي أول ما أي حد **يفتح**
+     المحادثة (الفتح بيصفّر unreadStaff) حتى لو محدش رد. دلوقتي آخر كلام من العميلة = لسه مستنية رد، لحد ما
+     حد يرد أو يدوس «مش محتاجة رد» (lastFrom='closed'). آخر يومين بس — عشان القديم المتساب ميطلعش مرة واحدة. */
+  var REPLY_WINDOW_MS = 48 * 60 * 60 * 1000;
+  function chatNeedsReply(c, nowMs){
+    if(!c || c.blocked === true) return false;
+    if((Number(c.unreadStaff) || 0) > 0) return true;
+    return c.lastFrom === 'cust' && (Number(nowMs) - (Number(c.lastAt) || 0)) < REPLY_WINDOW_MS;
+  }
+  function waitText(sinceMs, nowMs){
+    var m = Math.floor((nowMs - (Number(sinceMs) || nowMs)) / 60000);
+    if(m < 1) return 'دلوقتي'; if(m < 60) return 'من ' + m + ' دقيقة';
+    var h = Math.floor(m / 60); return h < 24 ? 'من ' + h + ' ساعة' : 'من ' + Math.floor(h / 24) + ' يوم';
+  }
   // بيرجّع {next: {convId: unread}, fresh: [convs اللي زاد فيها الغير مقروء]}
   function chatAlertDiff(prevMap, convs, opts){
     prevMap = prevMap || {}; opts = opts || {};
     var next = {}, fresh = [];
     (convs || []).forEach(function(c){
       if(!c || !c.id) return;
-      var n = Number(c.unreadStaff) || 0;
-      if(n <= 0) return;
+      var unread = Number(c.unreadStaff) || 0;
+      if(!chatNeedsReply(c, opts.now || Date.now())) return;
+      var n = unread > 0 ? unread : 0.5;                 // 0.5 = اتقرت ولسه من غير رد (معلّقة بس مش «جديدة»)
       if(opts.filterMine && opts.branch && c.branch && c.branch !== opts.branch) return;
       if(opts.open && opts.activeId === c.id) return;   // الموظفة فاتحاها دلوقتي
       next[c.id] = n;
-      if(n > (Number(prevMap[c.id]) || 0)) fresh.push(c);
+      if(unread > 0 && n > (Number(prevMap[c.id]) || 0)) fresh.push(c);
     });
     return { next: next, fresh: fresh };
   }
@@ -85,7 +100,7 @@
     var st = document.createElement('style');
     st.textContent =
       '#ccAlertBar{position:fixed;top:0;left:0;right:0;z-index:9000;display:none;align-items:center;gap:10px;' +
-      'padding:10px 14px;background:#111827;color:#fff;font-family:Cairo,sans-serif;font-weight:800;font-size:14px;' +
+      'padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:#111827;color:#fff;font-family:Cairo,sans-serif;font-weight:800;font-size:14px;' +
       'box-shadow:0 6px 24px rgba(0,0,0,.35);direction:rtl;cursor:pointer}' +
       '#ccAlertBar.on{display:flex;animation:ccAlertIn .3s ease}' +
       '#ccAlertBar.ping{animation:ccAlertPulse .6s ease 2}' +
@@ -95,11 +110,12 @@
       '#ccAlertBar .n{background:#ef4444;border-radius:999px;padding:2px 9px;font-size:12px}' +
       '#ccAlertBar button{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;' +
       'border-radius:9px;padding:6px 10px;font-family:Cairo,sans-serif;font-weight:800;font-size:12px;cursor:pointer;flex-shrink:0}' +
+      'html.cc-bar-on body{padding-top:var(--cc-bar)!important}' +
       '@keyframes ccAlertIn{from{transform:translateY(-100%)}to{transform:none}}' +
       '@keyframes ccAlertPulse{0%,100%{background:#111827}50%{background:#b91c1c}}';
     document.head.appendChild(st);
     b = document.createElement('div'); b.id = 'ccAlertBar';
-    b.innerHTML = '<span class="n" id="ccAlertN">1</span><span class="t"><b id="ccAlertH">💬 رسالة جديدة</b><small id="ccAlertT">اضغطي للرد</small></span>' +
+    b.innerHTML = '<span class="n" id="ccAlertN">1</span><span class="t"><b id="ccAlertH">💬 رسالة جديدة</b><small id="ccAlertT">اضغط للرد</small></span>' +
       '<button id="ccAlertPerm" style="display:none">🔔 فعّل الإشعارات</button>' +
       '<button id="ccAlertMute">🔕 كتم ساعة</button>';
     document.body.appendChild(b);
@@ -108,10 +124,11 @@
       openFirst();
     });
     document.getElementById('ccAlertMute').addEventListener('click', function(e){
-      e.stopPropagation(); setMute(Date.now() + MUTE_MS); b.classList.remove('on');
+      e.stopPropagation(); setMute(Date.now() + MUTE_MS); renderBar();
     });
     document.getElementById('ccAlertPerm').addEventListener('click', function(e){
       e.stopPropagation();
+      if(typeof window.ccEnableNotif === 'function'){ window.ccEnableNotif(); return; }   // Office: إشعارات توصل والبرنامج مقفول
       try{ Notification.requestPermission().then(function(){ renderBar(); }); }catch(err){}
     });
     return b;
@@ -129,24 +146,30 @@
     try{ if(window.ccOpenPanel) window.ccOpenPanel(); if(window.ccOpenConv) window.ccOpenConv(ids[0]); }catch(e){}
   }
   function label(c){
-    if(!c) return { h: '💬 رسالة جديدة', t: 'اضغطي للرد' };
+    if(!c) return { h: '💬 رسالة جديدة', t: 'اضغط للرد' };
     var where = c.branch && String(c.branch).toLowerCase() !== String(c.brand || '').toLowerCase() ? ' · ' + c.branch : (c.brand === 'glow' ? ' · Glow' : '');
-    return { h: '💬 ' + (c.name || c.phone || 'عميلة') + where, t: (c.lastText ? String(c.lastText).slice(0, 70) : 'رسالة جديدة') + ' — اضغطي للرد' };
+    return { h: '💬 ' + (c.name || c.phone || 'عميلة') + where, t: 'لازم ترد — مستني ' + waitText(c.lastAt, Date.now()) + (c.lastText ? ' · ' + String(c.lastText).slice(0, 70) : '') };
   }
   function renderBar(){
     var b = ensureBar(); if(!b) return;
     var ids = pendingList();
-    if(!ids.length || chatAlertMuted(muteUntil(), Date.now())){ b.classList.remove('on'); setTitle(0); return; }
-    var total = 0; ids.forEach(function(id){ total += S.pending[id]; });
+    // في المبيعات وOffice الشريط ثابت لحد الرد — «كتم» بيوقف الصوت بس. في الكاشير بيختفي ساعة زي الأول (عشان البيع).
+    var muted = chatAlertMuted(muteUntil(), Date.now()), keep = window.CC_BAR_PERSIST === true;
+    if(!ids.length || (muted && !keep)){ b.classList.remove('on'); setTitle(0); pushPage(0); return; }
+    var total = 0; ids.forEach(function(id){ total += Math.ceil(S.pending[id]); });
+    var mb = document.getElementById('ccAlertMute'); mb.textContent = keep ? (muted ? '🔇 الصوت مقفول' : '🔕 كتم الصوت ساعة') : '🔕 كتم ساعة'; mb.disabled = muted;
     document.getElementById('ccAlertN').textContent = total > 99 ? '99+' : String(total);
     var c = S.lastFresh && S.pending[S.lastFresh.id] ? S.lastFresh : convById(ids[0]);
     var L = label(c);
+    if(ids.length > 1) L.h = '💬 ' + ids.length + ' عملاء مستنيين رد · ' + ((c && (c.name || c.phone)) || '');
     document.getElementById('ccAlertH').textContent = L.h;
     document.getElementById('ccAlertT').textContent = L.t;
     var perm = document.getElementById('ccAlertPerm');
     perm.style.display = (typeof Notification !== 'undefined' && Notification.permission === 'default') ? '' : 'none';
-    b.classList.add('on'); setTitle(total);
+    b.classList.add('on'); setTitle(total); pushPage(keep ? b.offsetHeight : 0);
   }
+  /* الشريط الثابت ميغطيش أول الشاشة: بننزّل الصفحة بطوله */
+  function pushPage(h){ try{ var r = document.documentElement; r.style.setProperty('--cc-bar', (h || 0) + 'px'); r.classList.toggle('cc-bar-on', h > 0); }catch(e){} }
   var _title = null;
   function setTitle(n){
     if(!hasDOM) return;
@@ -156,10 +179,14 @@
   function notify(c){
     try{
       if(typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-      var n = new Notification('💬 رسالة من ' + (c.name || c.phone || 'عميلة'), {
+      try{ if(localStorage.getItem('office_fcm') && window.O2) return; }catch(e){}     // Office: الـpush بيبعت لوحده — من غير تكرار
+      var title = '💬 رسالة من ' + (c.name || c.phone || 'عميلة'), o = {
         body: (c.lastText ? String(c.lastText).slice(0, 80) : 'رسالة جديدة في شات العملاء') + (c.branch ? ' · ' + c.branch : ''),
         tag: 'cc-' + c.id, renotify: true, silent: false
-      });
+      };
+      var n;
+      try{ n = new Notification(title, o); }
+      catch(e){ navigator.serviceWorker.ready.then(function(r){ return r.showNotification(title, o); }).catch(function(){}); return; }   // أندرويد: لازم من الـService Worker
       n.onclick = function(){ try{ window.focus(); }catch(e){} try{ if(window.ccOpenPanel) window.ccOpenPanel(); if(window.ccOpenConv) window.ccOpenConv(c.id); }catch(e){} n.close(); };
     }catch(e){}
   }
@@ -176,7 +203,7 @@
   }
   function tick(){
     if(!pendingList().length){ stopTimer(); renderBar(); return; }
-    if(chatAlertDue(S.lastPing, Date.now(), EVERY_MS)) ping(null, false);
+    if(chatAlertDue(S.lastPing, Date.now(), EVERY_MS)) ping(null, false); else renderBar();
   }
   function startTimer(){ if(!S.timer) S.timer = setInterval(tick, 5000); }
   function stopTimer(){ if(S.timer){ clearInterval(S.timer); S.timer = null; } }
@@ -201,7 +228,7 @@
     ['pointerdown', 'keydown', 'touchstart'].forEach(function(ev){ document.addEventListener(ev, unlockAudio, { once: false, passive: true }); });
   }
 
-  var ChatAlert = { update: update, diff: chatAlertDiff, due: chatAlertDue, muted: chatAlertMuted, _S: S, EVERY_MS: EVERY_MS, MUTE_MS: MUTE_MS };
+  var ChatAlert = { update: update, diff: chatAlertDiff, needsReply: chatNeedsReply, waitText: waitText, due: chatAlertDue, muted: chatAlertMuted, _S: S, EVERY_MS: EVERY_MS, MUTE_MS: MUTE_MS };
   if(typeof window !== 'undefined'){ window.ChatAlert = ChatAlert; window.chatAlertDiff = chatAlertDiff; window.chatAlertDue = chatAlertDue; }
   if(typeof module !== 'undefined' && module.exports) module.exports = ChatAlert;
 })();

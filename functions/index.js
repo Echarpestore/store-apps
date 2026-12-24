@@ -1149,3 +1149,7 @@ Object.assign(exports, require("./paymobProbe"));
 //    onSaleForReferral و rateVisitPush (مش دوال جديدة). النشر:
 //    firebase deploy --only functions:friendRef,functions:onSaleForReferral,functions:rateVisitPush
 exports.friendRef = require("./friendRef").friendRef;
+
+// 💬 رسالة عميلة → إشعار Office (24-12-2026). النشر:
+//    firebase deploy --only functions:onCustomerChatMessage
+exports.onCustomerChatMessage = require("./chatPush").onCustomerChatMessage;
