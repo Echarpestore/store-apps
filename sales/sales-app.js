@@ -4163,6 +4163,29 @@ window.openFaceEnrollDialog = async function(empId){
   }
 };
 
+/* 🔔 v666 (طلب المالك 24-12): اللي نسي يسجّل انصراف آخر شيفت بيطلعله تنبيه بعد ما يسجّل حضوره اللي بعده.
+   آخر شيفت بس — فبيظهر مرة واحدة، ولو بعدها سجّل عادي مبيظهرش. تذكير من غير أي أرقام فلوس/رصيد (الموظف مبيشوفهاش). */
+function forgottenPrevShift(empId, beforeTs){
+  const prev = (allShifts||[]).filter(s=> s && s.employeeId===empId && !s.voided && Number(s.clockInTs) < beforeTs)
+    .sort((a,b)=> b.clockInTs - a.clockInTs)[0];
+  return prev && prev.forgotClockOut === true ? prev : null;
+}
+function showForgotClockOutNotice(emp, shift){
+  document.getElementById('forgotOutNotice')?.remove();
+  const day = new Date(shift.clockInTs).toLocaleDateString('ar-EG', { timeZone:'Africa/Cairo', weekday:'long', day:'numeric', month:'long' });
+  const box = document.createElement('div');
+  box.id = 'forgotOutNotice'; box.setAttribute('role','alertdialog');
+  box.innerHTML = `<style>#forgotOutNotice{position:fixed;inset:0;z-index:9990;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(8,9,12,.72)}
+    #forgotOutNotice .fo-card{width:100%;max-width:360px;background:#fff;color:#1B1F24;border-radius:22px;padding:24px 20px;text-align:center;direction:rtl}
+    #forgotOutNotice .fo-ico{font-size:44px;line-height:1.2}#forgotOutNotice .fo-t{font-size:20px;font-weight:900;margin:8px 0}
+    #forgotOutNotice .fo-m{font-size:16px;line-height:1.8}#forgotOutNotice button{width:100%;min-height:52px;margin-top:18px;border:0;border-radius:14px;background:#0E6655;color:#fff;font:inherit;font-size:17px;font-weight:800;cursor:pointer}</style>
+    <div class="fo-card"><div class="fo-ico">⏰</div><div class="fo-t"></div><div class="fo-m"></div><button type="button">تمام، مش هنسى</button></div>`;
+  box.querySelector('.fo-t').textContent = (String(emp.name||'').trim().split(/\s+/)[0] || '') + '، الانصراف ما اتسجلش';
+  box.querySelector('.fo-m').textContent = `يوم ${day} ما سجلتش انصراف. من فضلك سجّل انصرافك النهاردة قبل ما تمشي.`;
+  box.querySelector('button').addEventListener('click', ()=> box.remove());
+  document.body.appendChild(box);
+}
+
 async function clockIn(empId, photoDataUri){
   const emp = window.employees.find(e=> e.id === empId);
   if(!emp) return;
@@ -4206,6 +4229,8 @@ async function clockIn(empId, photoDataUri){
   const cleanShift={...optimisticShift}; delete cleanShift.id;
   const clockInOps=[{mode:'set',collection:'sales_shifts',id:shiftId,data:cleanShift,merge:true}];
   if(credit){const clean={...credit};delete clean.id;clockInOps.push({mode:'set',collection:'sales_time_credit',id:creditId,data:clean,merge:true});}
+  const _forgot = forgottenPrevShift(empId, clockInTs);
+  if(_forgot) setTimeout(()=>{ try{ if(allShifts.some(s=> s.id===shiftId)) showForgotClockOutNotice(emp, _forgot); }catch(_e){} }, 700);
   return queueAttendanceMutation({
     key:mutationKey,
     durableOps:clockInOps,
