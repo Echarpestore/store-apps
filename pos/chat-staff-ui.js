@@ -326,6 +326,7 @@
   /* ============================================================
      ١) الحقن — زرار عايم + شاشة
      ============================================================ */
+  function UI2(){ return (typeof window !== 'undefined' && window.ccUI2) || null; }
   function inject(){
     if(document.getElementById('ccFab')) return;
     var css = document.createElement('style');
@@ -447,7 +448,7 @@
 
     var fab = document.createElement('button');
     fab.id = 'ccFab'; fab.title = 'شات العملاء';
-    fab.innerHTML = '💬<span id="ccFabBadge"></span>';
+    fab.innerHTML = '<span>💬</span><span id="ccFabBadge"></span>';
     fab.onclick = openPanel;
     document.body.appendChild(fab);
 
@@ -509,6 +510,8 @@
       CST.filterMine = false;
       document.getElementById('ccFilterBox').style.display = 'none';
     }
+    // 🎨 v792: الشكل الجديد (Office + المبيعات) — chat-ui2.js عرض بس، والمنطق هنا زي ما هو
+    if(UI2()) window.ccUI2.mount({ CST: CST, conv: conv, esc: esc2, branch: myBranch, hot: ccFunnelHot, what: ccFunnelWhat, followup: ccFollowupSuggestion, toast: toast });
   }
 
   /* ============================================================
@@ -519,11 +522,11 @@
     try{
       CST.convUnsub = CDB.watchConvs(Date.now() - 30 * 86400000,
         function(rows){
-          CST.convs = rows;
+          CST.convs = rows; CST.loaded = true;
           renderBadge();
           // 🔔 v762: تنبيه رسايل جديدة (صوت/اهتزاز/شريط/إشعار) — chat-alert.js
           try{ if(window.ChatAlert) window.ChatAlert.update(rows, { open: !!CST.open, activeId: CST.activeId, branch: myBranch(), filterMine: !!CST.filterMine }); }catch(_e){}
-          if(CST.open && !CST.activeId) renderList();
+          if(CST.open && (!CST.activeId || UI2())) renderList();
           if(CST.open && CST.activeId) renderThreadHead();
         }, function(e){ console.warn('cc convs', e && e.code); });
     }catch(e){ console.warn('cc listen', e); }
@@ -564,6 +567,7 @@
      ٣) القايمة — بألوان الانتظار من المحرك
      ============================================================ */
   function renderList(){
+    if(UI2()) return UI2().list();
     var list = document.getElementById('ccList');
     var arr = visibleConvs();
     document.getElementById('ccTitle').textContent = '💬 شات العملاء';
@@ -623,11 +627,14 @@
   }
 
   function ccOpenConv(id){
+    if(UI2() && id !== CST.activeId) ccImgClear();        // صورة/كود متحضّرين لعميلة متتبعتش لعميلة تانية
+    var _prev = CST.activeId;
     CST.activeId = id; alertRefresh();
     CST.blockArm = 0;
     document.getElementById('ccList').style.display = 'none';
     document.getElementById('ccThread').style.display = 'flex';
     document.getElementById('ccBar').style.display = 'flex';
+    if(UI2()) UI2().opening(_prev, id);
     renderThreadHead();
     if(CST.msgsUnsub) CST.msgsUnsub();
     CST.msgsUnsub = CDB.watchMsgs(id, function(rows){
@@ -644,6 +651,7 @@
   }
 
   function renderThreadHead(){
+    if(UI2()) return UI2().head();
     var c = conv(); if(!c) return;
     document.getElementById('ccTitle').textContent =
       (c.name || c.phone || c.id) + (c.brand === 'glow' ? ' · Glow' : '');
@@ -681,6 +689,7 @@
   window.ccFunnelWhat = ccFunnelWhat;
 
   function renderThread(arr){
+    if(UI2()) return UI2().thread(arr);
     var box = document.getElementById('ccThread');
     var html = '';
     // 🕒 v679: فاصل يوم بين الرسايل (النهاردة / إمبارح / الثلاثاء ٢٩ سبتمبر) — زي واتساب.
@@ -765,6 +774,7 @@
     var hasImage = !!CST.imgData;
     btn.classList.toggle('has-image', hasImage);
     btn.textContent = hasImage ? '➤ إرسال' : '➤';
+    if(!hasImage && UI2() && UI2().icon()) btn.innerHTML = UI2().icon();
     btn.title = hasImage ? 'إرسال الطرحة للعميلة' : 'إرسال الرد';
     var pbtn = document.getElementById('ccProductSendBtn');
     if(pbtn){ pbtn.style.display = hasImage ? 'block' : 'none'; pbtn.disabled = false; }
@@ -1223,8 +1233,10 @@
       // 🏢 محادثة من غير فرع بيتبناها أول فرع يرد (Office مبيغيرش)
       branch: c.branch || myBranch() || ''
     }, ccFunnelOwnerPatch(c))).then(function(){
+      if(UI2() && CST.activeId !== c.id){ UI2().sent(c.id, true); return; }   // فتحت محادثة تانية قبل ما الإرسال يخلص — منمسحش كتابتها
       textEl.value = '';
       ccImgClear();
+      if(UI2()) UI2().sent(c.id);
     }).catch(function(e){
       console.warn('cc send', e);
       toast('الرد موصلش — جرّب تاني', true);
@@ -1261,6 +1273,7 @@
      ============================================================ */
   function openPanel(){
     CST.open = true;
+    if(UI2()){ UI2().shown(true); if(CST.activeId) UI2().leaving(CST.activeId); }
     CST.activeId = null;
     document.getElementById('ccWrap').classList.add('on');
     ccApplyWidth();
@@ -1270,6 +1283,7 @@
   function alertRefresh(){ try{ if(window.ChatAlert && window.ChatAlert.update) window.ChatAlert.update(CST.convs, { open: !!CST.open, activeId: CST.activeId, branch: myBranch(), filterMine: !!CST.filterMine }); }catch(_e){} }
   function ccBack(){
     if(CST.activeId){
+      if(UI2()) UI2().leaving(CST.activeId);
       CST.activeId = null; alertRefresh();
       if(CST.msgsUnsub){ CST.msgsUnsub(); CST.msgsUnsub = null; }
       ccImgClear();
@@ -1277,6 +1291,7 @@
       return;
     }
     CST.open = false;
+    if(UI2()) UI2().shown(false);
     document.getElementById('ccWrap').classList.remove('on');
   }
   /* ↔️ تكبير/تصغير اللوحة — الاختيار بيتحفظ للجهاز */

@@ -30,7 +30,7 @@ function resolve(cur, patch){ const out = Object.assign({}, cur || {}); Object.k
   else if(v && typeof v === 'object' && v[SRV]) out[k] = new TS(Date.now()); else out[k] = v; }); return out; }
 export function getFirestore(){ return { stub:true }; }
 export async function enableIndexedDbPersistence(){ }
-export function collection(db, name){ return { kind:'col', name, filters:[] }; }
+export function collection(db, ...path){ return { kind:'col', name: path.join('/'), filters:[] }; }
 export function doc(a, b, c){ if(a && a.kind === 'col'){ return { kind:'doc', col:a.name, id: b || ('auto' + (++seq)) }; } return { kind:'doc', col:b, id: c || ('auto' + (++seq)) }; }
 export function where(f, op, v){ return { t:'where', f, op, v }; }
 export function orderBy(f, dir){ return { t:'orderBy', f, dir }; }

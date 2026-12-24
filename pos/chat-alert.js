@@ -34,7 +34,8 @@
   function waitText(sinceMs, nowMs){
     var m = Math.floor((nowMs - (Number(sinceMs) || nowMs)) / 60000);
     if(m < 1) return 'دلوقتي'; if(m < 60) return 'من ' + m + ' دقيقة';
-    var h = Math.floor(m / 60); return h < 24 ? 'من ' + h + ' ساعة' : 'من ' + Math.floor(h / 24) + ' يوم';
+    var h = Math.floor(m / 60), d = Math.floor(h / 24);
+    return h < 24 ? (h === 1 ? 'من ساعة' : h === 2 ? 'من ساعتين' : 'من ' + h + (h <= 10 ? ' ساعات' : ' ساعة')) : (d === 1 ? 'من يوم' : d === 2 ? 'من يومين' : 'من ' + d + (d <= 10 ? ' أيام' : ' يوم'));
   }
   // بيرجّع {next: {convId: unread}, fresh: [convs اللي زاد فيها الغير مقروء]}
   function chatAlertDiff(prevMap, convs, opts){

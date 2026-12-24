@@ -14,16 +14,16 @@ const bar = p=> p.evaluate(()=>{ const b = document.getElementById('ccAlertBar')
   ok(!/عملاء مستنيين/.test(t), 'سلبي: اللي اترد عليها / فرع تاني / قديمة / محظورة مش محسوبين'); await p.screenshot({ path:'/tmp/s1.png' });
   const top = await p.evaluate(()=>({ pad: parseFloat(getComputedStyle(document.body).paddingTop), h: document.getElementById('ccAlertBar').offsetHeight })); ok(top.pad >= top.h && top.h > 0, 'الشريط بينزّل الصفحة ومش بيغطي أولها');
   await p.click('#ccAlertMute'); t = await bar(p); ok(/لازم ترد/.test(t) && /الصوت مقفول/.test(t), 'كتم الصوت: الشريط فاضل ظاهر');
-  await p.click('#ccAlertBar .t'); await p.waitForTimeout(900); ok(await p.evaluate(()=> document.getElementById('ccTitle').textContent.includes('سارة')), 'الضغط بيفتح محادثتها'); await p.screenshot({ path:'/tmp/s2.png' });
+  await p.click('#ccAlertBar .t'); await p.waitForTimeout(900); ok(await p.evaluate(()=> document.getElementById('c2Th').textContent.includes('سارة')), 'الضغط بيفتح محادثتها'); await p.screenshot({ path:'/tmp/s2.png' });
   ok(await p.evaluate(()=> window.__FS.data.customer_chat['01000000001'].unreadStaff) === 0 && !(await bar(p)), 'وهي مفتوحة قدامه الشريط مستخبي');
   await p.evaluate(()=> window.ccBack()); await p.waitForTimeout(300); t = await bar(p); ok(/سارة/.test(t), 'قفلها من غير رد → الشريط رجع (كان بيختفي)');
   await p.evaluate(()=> window.fsChatApi.patchConv('customer_chat', '01000000001', { lastFrom:'staff', lastText:'أهلاً', lastAt: Date.now(), unreadStaff:0 })); await p.waitForTimeout(400); ok(!(await bar(p)), 'بعد الرد الشريط بيختفي');
   await p.evaluate(()=> window.fsChatApi.patchConv('customer_chat', '01000000001', { lastFrom:'cust', lastText:'شكرا', lastAt: Date.now(), unreadStaff:1 })); await p.waitForTimeout(400); ok(/شكرا/.test(await bar(p)), 'رسالة جديدة بعد الرد → بيظهر تاني');
-  await p.evaluate(()=>{ window.ccOpenPanel(); window.ccOpenConv('01000000001'); }); await p.waitForTimeout(500); await p.click('#ccNoRep'); await p.waitForTimeout(400); await p.evaluate(()=>{ window.ccBack(); window.ccBack(); }); await p.waitForTimeout(300);
+  await p.evaluate(()=>{ window.ccOpenPanel(); window.ccOpenConv('01000000001'); }); await p.waitForTimeout(700); await p.click('#c2Th .c2-strip button'); await p.waitForTimeout(400); await p.evaluate(()=>{ window.ccBack(); window.ccBack(); }); await p.waitForTimeout(300);
   ok(!(await bar(p)) && await p.evaluate(()=> document.body.style.paddingTop === '' && parseFloat(getComputedStyle(document.body).paddingTop)) < 40, '«مش محتاجة رد» بيشيله والصفحة بترجع مكانها'); ok(!pg.errs.length, 'مفيش أخطاء JS ' + pg.errs.join('|')); await pg.close();
 
   const o = await office.open({ now, data:{ customer_chat:chats } }); ok(await o.p.evaluate(()=> window.CC_BAR_PERSIST === true && !!window.db), 'Office: الشات بيبدأ بعد البوابة');
-  for(const f of ['chat-core.js','chat-time.js','chat-alert.js','chat-staff-ui.js']) await o.p.addScriptTag({ path: path.join(ROOT, 'pos', f) }); await o.p.waitForTimeout(1500);
+  for(const f of ['chat-core.js','chat-time.js','chat-alert.js','chat-ui2.js','chat-staff-ui.js']) await o.p.addScriptTag({ path: path.join(ROOT, 'pos', f) }); await o.p.waitForTimeout(1500);
   t = await bar(o.p); console.log('   ', t); ok(/2 عملاء مستنيين رد/.test(t), 'Office: كل الفروع في الشريط'); await o.p.screenshot({ path:'/tmp/o1.png' });
   await o.p.evaluate(()=> window.ccOpenPanel()); await o.p.waitForTimeout(300); ok(/سارة/.test(await o.p.innerText('#ccList')) && /هبة/.test(await o.p.innerText('#ccList')), 'Office: قايمة المحادثات بتفتح'); await o.p.evaluate(()=> window.ccBack());
   ok(/إشعارات الموبايل/.test(await o.go('more')), 'Office: زرار تفعيل الإشعارات في «الكل»'); ok(!o.errs.length, 'Office: مفيش أخطاء JS ' + o.errs.join('|')); await o.close();

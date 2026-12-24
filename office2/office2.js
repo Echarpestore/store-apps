@@ -240,7 +240,7 @@ function boot(){
 const loadJs = (src)=> new Promise((ok, no)=>{ const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.body.appendChild(s); });
 async function loadChat(){
   window.db = db; window.CC_BAR_PERSIST = true; window.ccEnableNotif = pushOn;
-  try{ for(const f of ['chat-core.js?v=1', 'chat-time.js?v=679', 'chat-alert.js?v=763', 'chat-staff-ui.js?v=791']) await loadJs('../pos/' + f); }catch(e){ console.warn('chat load'); }
+  try{ for(const f of ['chat-core.js?v=1', 'chat-time.js?v=679', 'chat-alert.js?v=764', 'chat-ui2.js?v=1', 'chat-staff-ui.js?v=792']) await loadJs('../pos/' + f); }catch(e){ console.warn('chat load'); }
 }
 /* 🔔 إشعارات توصل والبرنامج مقفول — نفس تسجيل Office القديم (pos_test_settings/office_push.list) */
 const VAPID = 'BLKGot1x5UyHYfGqK24sIxT3Wesnyq-wOt68l77CAS45-FA5giCDs3KbhG0h5rJ5FSGVjTIuCsoIOjyA4EPzFcc';
