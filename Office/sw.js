@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echarpe-office-v795';
+const CACHE_NAME = 'echarpe-office-v796';
 self.addEventListener('install', (e)=> self.skipWaiting());
 self.addEventListener('activate', (e)=>{
   e.waitUntil(

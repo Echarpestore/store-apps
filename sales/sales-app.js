@@ -111,7 +111,29 @@ try{
 }catch(_e){}
 function lf431Last(k){try{return Number(localStorage.getItem(LF431_PREFIX+k)||0)||0;}catch(e){return 0;}}
 function lf431Mark(k){try{localStorage.setItem(LF431_PREFIX+k,String(Date.now()));}catch(e){}}
-function lf431Docs(snap){return (snap&&snap.docs?snap.docs:[]).map(d=>({id:d.id,...d.data()}));}
+function lf431Docs(snap){return (snap&&snap.docs?snap.docs:[]).map(d=>lf431Slim({id:d.id,...d.data()}));}
+/* 📱 v665 (24-12) — «البرنامج بيعلّق ويقفل خصوصًا على الآيفون».
+   صور الحضور/الانصراف/البريك متخزنة نص (base64) جوه نفس مستند الشيفت، وكنا بنشيل 190 يوم منها في الذاكرة
+   (عشرات الميجا وبتزيد كل يوم) — الآيفون بيقفل الصفحة لما الذاكرة تعدّي حدّه. دلوقتي الصورة مش بتفضل في الذاكرة:
+   بنسيب علامة إن فيه صورة، والصورة نفسها بتتقري لما حد يفتح يومها (loadRowPhotos). المستند في Firestore زي ما هو. */
+const _SLIM_PHOTOS=['clockInPhoto','clockOutPhoto','startPhoto','endPhoto'];
+function lf431Slim(x){
+  _SLIM_PHOTOS.forEach(k=>{ if(typeof x[k]==='string' && x[k].length>200){ x['_has_'+k]=true; delete x[k]; } });
+  if(x.confirmed && typeof x.photoURL==='string' && x.photoURL.length>200 && Number(x.submittedAt)<Date.now()-3*864e5){ x._has_photoURL=true; delete x.photoURL; }
+  return x;
+}
+/* تحميل الشيفتات/البريكات/التنفيذات على دفعات أسبوعين ورا بعض — مش 190 يوم بصورهم في لقطة واحدة */
+async function lf431Chunked(get,q,name){
+  const meta=(typeof _lf431Meta!=='undefined')?_lf431Meta.get(q):null;
+  if(!meta || !/^(shifts|breaks|submissions)/.test(String(name))) return get(q);
+  const STEP=14*864e5, now=Date.now(), docs=[];
+  for(let a=meta.start;a<=now;a+=STEP){
+    const last=a+STEP>now;
+    const s=await get(last ? query(meta.col,where(meta.field,'>=',a)) : query(meta.col,where(meta.field,'>=',a),where(meta.field,'<',a+STEP)));
+    (s.docs||[]).forEach(d=>{ const row=lf431Slim({...d.data()}); docs.push({id:d.id,data:()=>row}); });
+  }
+  return {docs,size:docs.length,empty:!docs.length};
+}
 /* 🪦 v628 — شواهد الحذف: الدمج هنا عمره ما بيمسح سطر (حماية التاريخ من v603)، فمستند
    اتمسح عمدًا (حضور اتلغى + رصيد التأخير بتاعه) كان بيفضل في الذاكرة ويتحسب في المرتب
    لحد ما الجهاز يتحدّث مرتين. أي id اتسجل هنا بيتشال من الدمج ٣٠ يوم. */
@@ -195,7 +217,7 @@ function lf431History(name, fullQ, recentQ, getCurrent, apply, ttlMs=24*60*60*10
   // الحل: بعد ما نطبّق الكاش، نعدّ المستندات على السيرفر (عدّة رخيصة جدًا —
   // قراءة واحدة لكل 1000 مستند) ونقارن. أي نقص = تحميل كامل فورًا.
   let _fetchInFlight=false, _fetchDone=false;
-  _salesInitialAuthReady.then(()=>_cacheGet(fullQ)).then(s=>{
+  _salesInitialAuthReady.then(()=>lf431Chunked(_cacheGet,fullQ,name)).then(s=>{
     if(!s.empty){
       apply(lf431Merge(getCurrent()||[],lf431Docs(s)),'cache');
       lf431Report(name,{cacheCount:s.size});
@@ -244,7 +266,7 @@ function lf431History(name, fullQ, recentQ, getCurrent, apply, ttlMs=24*60*60*10
     }
     _fetchInFlight=true;
     lf431Report(name,{status:'fetching',lastAttemptAt:Date.now()});
-    _salesInitialAuthReady.then(()=>_serverGet(fullQ)).then(s=>{
+    _salesInitialAuthReady.then(()=>lf431Chunked(_serverGet,fullQ,name)).then(s=>{
       // v603 history-preservation guard: a refresh may add/update records,
       // but must never erase already-visible cached/history rows.
       _fetchInFlight=false; _fetchDone=true;
@@ -264,7 +286,7 @@ function lf431History(name, fullQ, recentQ, getCurrent, apply, ttlMs=24*60*60*10
       }
       if(!isRetry){
         setTimeout(()=>{
-          _salesInitialAuthReady.then(()=>getDocs(fullQ)).then(s=>{
+          _salesInitialAuthReady.then(()=>lf431Chunked(getDocs,fullQ,name)).then(s=>{
             _fetchDone=true;
             apply(lf431Merge(getCurrent()||[],lf431Docs(s)),'server-retry');
             lf431Mark(name);
@@ -2701,9 +2723,8 @@ function renderLog(){
   });
   const dayKeys = Array.from(byDay.keys()).slice(0, 60); // cap rendered history to the last 60 days
 
-  wrap.innerHTML = dayKeys.map(dayKey=>{
-    const dayPoints = byDay.get(dayKey);
-    const rows = dayPoints.map(p=>{
+  // v665: صفوف اليوم بتتبني لما اليوم يتفتح — كان بيرسم آلاف الصفوف مع كل نقطة جديدة
+  const rowsOf = dayPoints => dayPoints.map(p=>{
       const time = new Date(p.ts).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'});
       const emp = allEmployees.find(e=>e.id===p.employeeId);
       return `<tr>
@@ -2714,6 +2735,8 @@ function renderLog(){
         <td><button data-id="${p.id}">حذف</button></td>
       </tr>`;
     }).join('');
+  wrap.innerHTML = dayKeys.map(dayKey=>{
+    const dayPoints = byDay.get(dayKey);
     return `
     <div class="dayLogGroup">
       <div class="dayLogHead" data-day="${dayKey}">
@@ -2721,7 +2744,7 @@ function renderLog(){
         <span style="color:var(--gold);">${dayPoints.length} عملية <span class="chev">▾</span></span>
       </div>
       <div class="dayLogBody">
-        <table class="logTable"><thead><tr><th>الوقت</th><th>الموظف</th><th>الفرع</th><th>رقم الفاتورة</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+        <table class="logTable"><thead><tr><th>الوقت</th><th>الموظف</th><th>الفرع</th><th>رقم الفاتورة</th><th></th></tr></thead><tbody></tbody></table>
       </div>
     </div>`;
   }).join('');
@@ -2729,16 +2752,16 @@ function renderLog(){
   wrap.querySelectorAll('.dayLogHead').forEach(head=>{
     head.addEventListener('click', ()=>{
       const body = head.nextElementSibling;
+      const tb = body.querySelector('tbody');
+      if(!tb.dataset.ready){ tb.dataset.ready = '1'; tb.innerHTML = rowsOf(byDay.get(head.dataset.day) || []);
+        tb.querySelectorAll('button[data-id]').forEach(btn=> btn.addEventListener('click', async ()=>{
+          if(!confirm('متأكد إنك عايز تحذف العملية دي؟')) return;
+          try{ await deleteDoc(doc(db,'sales_points', btn.dataset.id)); }
+          catch(err){ console.error('تعذر الحذف', err); }
+        })); }
       const isOpen = body.classList.contains('open');
       body.classList.toggle('open', !isOpen);
       head.classList.toggle('open', !isOpen);
-    });
-  });
-  wrap.querySelectorAll('button[data-id]').forEach(btn=>{
-    btn.addEventListener('click', async ()=>{
-      if(!confirm('متأكد إنك عايز تحذف العملية دي؟')) return;
-      try{ await deleteDoc(doc(db,'sales_points', btn.dataset.id)); }
-      catch(err){ console.error('تعذر الحذف', err); }
     });
   });
 }
@@ -2795,7 +2818,7 @@ function renderPerformanceLink(){
   //    ساعة. والتخمين الزمني الضيق فضل للتقييمات المجهولة بس.
   const ATTRIB_WINDOW_MS = 6 * 60 * 60 * 1000;
   const usedFeedback = new Set();
-  const matched = branchPoints.slice().sort((a,b)=> b.ts - a.ts).map(p=>{
+  const matched = branchPoints.slice().sort((a,b)=> b.ts - a.ts).slice(0, 100).map(p=>{   // v665: المعروض 100 بس — كنا بنطابق كل نقط الـ190 يوم ونرمي الباقي
     let bestIdx = -1, bestAbsDelta = Infinity, bestDelta = 0, bestAttrib = false;
     for(let i=0;i<branchFeedback.length;i++){
       if(usedFeedback.has(i)) continue;
@@ -6427,7 +6450,9 @@ async function voidShift(emp,shiftId,msg,reason,after){
   const why=String(reason||'').trim();
   if(!why){ if(msg){ msg.style.color='var(--bad)'; msg.textContent='اكتب السبب الأول'; } return; }
   try{
-    const copy=Object.assign({},s,{voidedAt:Date.now(),voidedBy:'owner',voidReason:why}); delete copy.id;
+    let full=null; try{ const d=await getDoc(doc(db,'sales_shifts',shiftId)); if(d.exists()) full=d.data(); }catch(_){}   // v665: الصور مش في الذاكرة — الأرشيف ياخد المستند الأصلي
+    const copy=Object.assign({},s,full||{},{voidedAt:Date.now(),voidedBy:'owner',voidReason:why}); delete copy.id;
+    Object.keys(copy).forEach(k=>{ if(k.indexOf('_has_')===0) delete copy[k]; });
     const lateId=attendanceDocId('late',emp.id,shiftId);
     const b=writeBatch(db);
     b.set(doc(db,'sales_shifts_voided',shiftId),copy);
@@ -6890,11 +6915,11 @@ function renderConfirmedSubmissions(){
     .sort((a,b)=> b.submittedAt-a.submittedAt).slice(0,30);
   if(confirmed.length === 0){ wrap.innerHTML = '<div class="empty">لسه مفيش تنفيذات مؤكدة</div>'; return; }
   wrap.innerHTML = confirmed.map(s=>{
-    const d = new Date(s.submittedAt);
+    const d = new Date(s.submittedAt); const _ph = s.photoURL ? `src="${s.photoURL}"` : `data-ph="sales_task_submissions|${s.id}|photoURL"`;
     const time = d.toLocaleString('ar-EG',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
     return `
     <div class="subRow">
-      <img src="${s.photoURL}" alt="task photo" class="lightboxable" style="cursor:pointer;">
+      <img ${_ph} alt="task photo" class="lightboxable" style="cursor:pointer;">
       <div class="info">
         <div class="n">${s.employeeName} — ${s.taskDescription||'—'}</div>
         <div class="m">${time}</div>
@@ -6904,6 +6929,19 @@ function renderConfirmedSubmissions(){
   wrap.querySelectorAll('.lightboxable').forEach(img=>{
     img.addEventListener('click', ()=> openLightbox(img.src));
   });
+  loadRowPhotos(wrap);
+}
+
+/* 📷 v665 — الصور بتتقري من المستند وقت العرض بس (الكاش الأول، بعدين السيرفر)، واحدة ورا واحدة */
+async function loadRowPhotos(box){
+  const by=new Map();
+  box.querySelectorAll('img[data-ph]').forEach(img=>{ const p=img.dataset.ph.split('|'), k=p[0]+'|'+p[1]; if(!by.has(k)) by.set(k,[]); by.get(k).push([img,p[2]]); img.removeAttribute('data-ph'); });
+  for(const [k,list] of by){
+    if(!box.isConnected) return;
+    const p=k.split('|');
+    try{ const d=await getDoc(doc(db,p[0],p[1])); const x=d.exists()?d.data():{}; list.forEach(([img,f])=>{ if(x[f]) img.src=x[f]; else img.replaceWith('—'); }); }
+    catch(e){ list.forEach(([img])=> img.replaceWith('—')); }
+  }
 }
 
 function openLightbox(src){
@@ -7005,16 +7043,15 @@ function renderAttendanceHistory(){
   });
   const dayKeys = Array.from(byDay.keys()).slice(0, 90);
 
-  wrap.innerHTML = dayKeys.map(dayKey=>{
-    const items = byDay.get(dayKey);
-    const rows = items.map(s=>{
+  /* v665: صفوف اليوم وصوره بتتبني لما اليوم يتفتح — كان بيرسم 500 شيفت و1000 صورة مرة واحدة */
+  const rowsOf = items => items.map(s=>{
       const inTime = new Date(s.clockInTs).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
       const outTime = s.clockOutTs ? new Date(s.clockOutTs).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}) : '—';
       const duration = s.clockOutTs ? formatDuration(s.clockOutTs - s.clockInTs) : 'لسه شغال';
       const lateTxt = s.lateMinutes > 0 ? `${s.lateMinutes}د` : '—';
       const otTxt = s.overtimeMinutes > 0 ? `${s.overtimeMinutes}د` : '—';
-      const inPhoto = s.clockInPhoto ? `<img src="${s.clockInPhoto}" class="lightboxable" style="width:32px; height:32px; border-radius:6px; object-fit:cover; cursor:pointer;">` : '—';
-      const outPhoto = s.clockOutPhoto ? `<img src="${s.clockOutPhoto}" class="lightboxable" style="width:32px; height:32px; border-radius:6px; object-fit:cover; cursor:pointer;">` : '—';
+      const inPhoto = s.clockInPhoto ? `<img src="${s.clockInPhoto}" class="lightboxable" style="width:32px; height:32px; border-radius:6px; object-fit:cover; cursor:pointer;">` : (s._has_clockInPhoto ? `<img data-ph="sales_shifts|${s.id}|clockInPhoto" class="lightboxable" style="width:32px; height:32px; border-radius:6px; object-fit:cover; cursor:pointer;">` : '—');
+      const outPhoto = s.clockOutPhoto ? `<img src="${s.clockOutPhoto}" class="lightboxable" style="width:32px; height:32px; border-radius:6px; object-fit:cover; cursor:pointer;">` : (s._has_clockOutPhoto ? `<img data-ph="sales_shifts|${s.id}|clockOutPhoto" class="lightboxable" style="width:32px; height:32px; border-radius:6px; object-fit:cover; cursor:pointer;">` : '—');
       return `<tr>
         <td>${s.employeeName}</td><td>${inTime}</td><td>${outTime}</td>
         <td>${duration}</td>
@@ -7024,6 +7061,8 @@ function renderAttendanceHistory(){
         <td>${outPhoto}</td>
       </tr>`;
     }).join('');
+  wrap.innerHTML = dayKeys.map(dayKey=>{
+    const items = byDay.get(dayKey);
     return `
     <div class="dayLogGroup">
       <div class="dayLogHead" data-group="${dayKey}">
@@ -7031,15 +7070,18 @@ function renderAttendanceHistory(){
         <span style="color:var(--gold);">${items.length} سجل <span class="chev">▾</span></span>
       </div>
       <div class="dayLogBody">
-        <div style="overflow-x:auto;"><table class="logTable"><thead><tr><th>الموظف</th><th>حضور</th><th>انصراف</th><th>المدة</th><th>تأخير</th><th>إضافي</th><th>صورة حضور</th><th>صورة انصراف</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div style="overflow-x:auto;"><table class="logTable"><thead><tr><th>الموظف</th><th>حضور</th><th>انصراف</th><th>المدة</th><th>تأخير</th><th>إضافي</th><th>صورة حضور</th><th>صورة انصراف</th></tr></thead><tbody></tbody></table></div>
       </div>
     </div>`;
   }).join('');
 
   wireDayLogToggles(wrap);
-  wrap.querySelectorAll('.lightboxable').forEach(img=>{
-    img.addEventListener('click', ()=> openLightbox(img.src));
-  });
+  wrap.querySelectorAll('.dayLogHead').forEach(head=> head.addEventListener('click', ()=>{
+    const tb = head.nextElementSibling.querySelector('tbody'); if(tb.dataset.ready) return; tb.dataset.ready = '1';
+    tb.innerHTML = rowsOf(byDay.get(head.dataset.group) || []);
+    tb.querySelectorAll('.lightboxable').forEach(img=> img.addEventListener('click', ()=> openLightbox(img.src)));
+    loadRowPhotos(tb);
+  }));
 }
 
 $('#exportAttendanceCsvBtn')?.addEventListener('click', ()=>{
@@ -8921,14 +8963,15 @@ function renderSalaryPanel(){
   renderPayrollBranchSummary(periodLabel, emps);
   if(!emps.length){ wrap.innerHTML = '<div class="empty">لسه مفيش موظفين</div>'; return; }
   let _alerts = ''; try{ _alerts = bankPendingBonusesHtml() + bankAlertsHtml(); }catch(e){}
-  let _ot = ''; try{ _ot = overtimeReviewHtml(emps, range, periodLabel); }catch(e){ console.warn('ot review', e); }
+  const _calc = new Map(), _calcOf = e=>{ if(!_calc.has(e.id)) _calc.set(e.id, computeSalary(e, range.start, range.end)); return _calc.get(e.id); };
+  let _ot = ''; try{ _ot = overtimeReviewHtml(emps, range, periodLabel, _calcOf); }catch(e){ console.warn('ot review', e); }
   const _otOpen = !!(document.getElementById('otReviewBox') && document.getElementById('otReviewBox').open);
   if(_otOpen) _ot = _ot.replace('<details id="otReviewBox"', '<details open id="otReviewBox"');
   wrap.innerHTML = _ot + _alerts + emps.map(e=>{
     if(!e.baseSalary){
       return `<div class="emp-row" style="padding:13px;"><div class="n">${e.name}</div><div class="meta">لسه مفيش مرتب أساسي</div></div>`;
     }
-    const c = computeSalary(e, range.start, range.end);
+    const c = _calcOf(e);
     if(c.notYetHired){
       return `<div class="emp-row" style="padding:13px;"><div class="n">${e.name}</div><div class="meta">لسه معينش في الفترة دي</div></div>`;
     }
@@ -9058,11 +9101,11 @@ function overtimeReviewRow(emp, c, paid, shifts, graceLateMin){
   return { id:emp.id, name:emp.name, ...x, pay:Number(c.overtimePay)||0, paid:!!paid, paidOvertime:a ? (Number(a.overtimePay)||0) : null, diff };
 }
 window.overtimeReviewRow = overtimeReviewRow;
-function overtimeReviewHtml(emps, range, periodLabel){
+function overtimeReviewHtml(emps, range, periodLabel, calcOf){
   if(!(typeof _bankOn==='function'?_bankOn:()=>false)(range.start.getTime())) return '';
   const grace = Number(complianceCfg.lateGraceMin)||0;
   const rows = emps.filter(e=> e.baseSalary && !isSetupShift(e)).map(e=>{ try{
-    return overtimeReviewRow(e, computeSalary(e, range.start, range.end), allSalaryPayments.find(p=> p.employeeId===e.id && p.periodLabel===periodLabel), allShifts, grace);
+    return overtimeReviewRow(e, (calcOf||(x=>computeSalary(x, range.start, range.end)))(e), allSalaryPayments.find(p=> p.employeeId===e.id && p.periodLabel===periodLabel), allShifts, grace);
   }catch(_){ return null; } }).filter(Boolean);
   if(!rows.length) return '';
   const h = m => TimeBank.fmtMin(m).replace(/^[+−]/,'');
@@ -11201,3 +11244,27 @@ async function ownerCloseShift(shiftId){
   }catch(e){ alert('تعذر الحفظ: ' + (e && e.message ? e.message : e)); return false; }
 }
 window.ownerCloseShift = ownerCloseShift;
+
+/* ⚡ v665 — البند المقفول مبيترسمش. لوحة التحكم فيها ~40 بند، وكانوا كلهم بيترسموا من جديد مع كل نقطة/حضور جديد
+   (عشرات الآلاف من العناصر وثواني تعليق) مع إن المفتوح واحد بس. دلوقتي البند المستخبي بيتعلّم «محتاج رسم»
+   وبيترسم أول ما يتفتح (admin-home.js بينادي salesPanelShown). الشارات والعدّادات مش هنا — بتتحدّث لايف زي الأول. */
+const _lazyDirty=new Map();
+function _lazyPanel(listId, fn){
+  return function(){
+    const el=document.getElementById(listId), p=el&&el.closest?el.closest('#admin > .panel'):null;
+    if(p && p.classList.contains('sales-panel-hidden')){ if(!_lazyDirty.has(p)) _lazyDirty.set(p,new Map()); _lazyDirty.get(p).set(listId,fn); return; }
+    if(p && _lazyDirty.has(p)) _lazyDirty.get(p).delete(listId);
+    return fn.apply(this,arguments);
+  };
+}
+window.salesPanelShown=function(p){ const m=_lazyDirty.get(p); if(!m) return; _lazyDirty.delete(p); m.forEach((fn,id)=>{ try{ fn(); }catch(e){ console.warn('lazy panel',id,e); } }); };
+/* البنود اللي فيها صور/آلاف الصفوف بتتفضّى لما تتقفل عشان الذاكرة ترجع */
+const _HEAVY={ attendanceHistoryList:()=>renderAttendanceHistory(), logList:()=>renderLog(), perfList:()=>renderPerformanceLink(), confirmedSubmissionsList:()=>renderConfirmedSubmissions() };
+window.salesPanelHidden=function(p){ Object.keys(_HEAVY).forEach(id=>{ const el=document.getElementById(id); if(el && p.contains(el) && el.firstChild){ el.innerHTML=''; _HEAVY[id](); } }); };
+renderLog=_lazyPanel('logList',renderLog); renderPerformanceLink=_lazyPanel('perfList',renderPerformanceLink); renderAttendanceHistory=_lazyPanel('attendanceHistoryList',renderAttendanceHistory);
+renderFullReport=_lazyPanel('fullReportList',renderFullReport); renderPerfHistory=_lazyPanel('perfHistoryList',renderPerfHistory); renderWeeklyAggregate=_lazyPanel('weeklyAggregateList',renderWeeklyAggregate);
+renderScheduleList=_lazyPanel('scheduleList',renderScheduleList); renderStaffOverview=_lazyPanel('staffOverviewList',renderStaffOverview); renderTaskAssignList=_lazyPanel('taskAssignList',renderTaskAssignList);
+renderCommissionPanel=_lazyPanel('commissionPerPointInput',renderCommissionPanel); renderCommissionPaymentLog=_lazyPanel('commissionPaymentLogList',renderCommissionPaymentLog);
+renderSalaryPanel=_lazyPanel('salaryList',renderSalaryPanel); renderSalaryPaymentLog=_lazyPanel('salaryPaymentLogList',renderSalaryPaymentLog);
+renderTerminationPanel=_lazyPanel('terminateEmpList',renderTerminationPanel); renderTerminationLog=_lazyPanel('terminationLogList',renderTerminationLog); renderAdvancesLog=_lazyPanel('advancesLogList',renderAdvancesLog);
+renderConfirmedSubmissions=_lazyPanel('confirmedSubmissionsList',renderConfirmedSubmissions); renderRewardsList=_lazyPanel('rewardsList',renderRewardsList);

@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// v665 — 📱 التعليق/الكراش على الآيفون: الصور مش في الذاكرة + البند المقفول مبيترسمش + نفس البيانات والحسابات
+'use strict';
+const { open } = require('./_helpers/sales-page.js'); const office = require('./_helpers/office2-page.js');
+let pass = 0, fail = 0; const ok = (c, m)=>{ if(c){ pass++; console.log('  ✅ ' + m); } else { fail++; console.log('  ❌ ' + m); } };
+const H = 3600000, D = 86400000, BR = 'echarpe El Rehab', now = Date.UTC(2026, 11, 5, 14), PH = 'data:image/jpeg;base64,' + 'A'.repeat(3000);
+const emps = ['سارة','هاجر'].map((n, i)=>({ id:'e'+i, name:n, branch:BR, baseSalary:4800, shift:'morning', active:true, approved:true, dayOff:5, hireDate:'2026-01-01' }));
+const sh = []; for(let d = 1; d <= 60; d++) emps.forEach((e, i)=>{ const c = now - d*D - 5*H; sh.push({ id:'s'+d+'_'+i, employeeId:e.id, employeeName:e.name, branch:BR, clockInTs:c, clockOutTs:c+8*H, shiftMinutes:480, lateMinutes:0, clockInPhoto:PH, clockOutPhoto: d === 2 ? null : PH }); });
+sh.push({ id:'old', employeeId:'e0', employeeName:'سارة', branch:BR, clockInTs: now-189*D, clockOutTs: now-189*D+8*H, shiftMinutes:480, clockInPhoto:PH });
+const pts = []; for(let i = 0; i < 400; i++) pts.push({ id:'p'+i, employeeId:'e'+(i%2), employeeName:'x', branch:BR, ts: now - (i%40)*D - i*1000, value:1, auto:true });
+const subs = [ { id:'t1', employeeId:'e0', employeeName:'سارة', branch:BR, taskDescription:'ترتيب', submittedAt: now-10*D, confirmed:true, photoURL:PH }, { id:'t2', employeeId:'e0', employeeName:'سارة', branch:BR, taskDescription:'مستنية', submittedAt: now-10*D, confirmed:false, photoURL:PH } ];
+const data = { sales_employees:emps, sales_shifts:sh, sales_points:pts, sales_task_submissions:subs, sales_settings:[{ id:BR, commissionPerPoint:2 }] };
+(async()=>{
+  const pg = await open({ data, branch:BR, admin:true, now }); const p = pg.p;
+  const openP = async id=>{ await p.evaluate(id=>{ const ps = [...document.querySelectorAll('#admin > .panel')], el = document.getElementById(id); window.salesAdminHome.panel(ps.findIndex(x=> x.contains(el))); }, id); await p.waitForTimeout(400); };
+  const kids = id=> p.evaluate(id=> document.getElementById(id).childElementCount, id);
+  const m = await p.evaluate(()=>({ n: window.allShifts.length, ph: window.allShifts.filter(s=> s.clockInPhoto || s.clockOutPhoto).length, fs: window.__FS && JSON.stringify(window.__FS).includes('AAAAAAAA'), old: window.allShifts.some(s=> s.id==='old') }));
+  ok(m.n === 121 && m.old, 'التحميل على دفعات جاب كل الشيفتات (121) حتى أقدم واحد'); ok(m.ph === 0, 'ولا صورة حضور في الذاكرة');
+  ok(await kids('logList') === 0 && await kids('attendanceHistoryList') === 0 && await kids('salaryList') === 0, 'البنود المقفولة مبتترسمش');
+  ok(await p.evaluate(()=> document.getElementById('pendingBadge').textContent.trim()) === '1', 'سلبي: شارة «محتاجة تأكيد» لسه بتتحدّث والبند مقفول');
+  await openP('attendanceHistoryList');
+  let a = await p.evaluate(()=>({ d: document.querySelectorAll('#attendanceHistoryList .dayLogHead').length, i: document.querySelectorAll('#attendanceHistoryList img').length }));
+  ok(a.d === 61 && a.i === 0, 'سجل الحضور: كل الأيام ظاهرة من غير صور');
+  const day = async n=>{ await p.evaluate(n=> document.querySelectorAll('#attendanceHistoryList .dayLogHead')[n].click(), n); await p.waitForTimeout(400); return p.evaluate(n=>{ const b = document.querySelectorAll('#attendanceHistoryList .dayLogHead')[n].nextElementSibling; return { r: b.querySelectorAll('tbody tr').length, i: [...b.querySelectorAll('img')].filter(x=> x.src.includes('AAAA')).length }; }, n); };
+  a = await day(0); ok(a.r === 2 && a.i === 4, 'فتح اليوم → الصفوف والـ4 صور بيظهروا');
+  a = await day(1); ok(a.r === 2 && a.i === 2, 'سلبي: شيفت من غير صورة انصراف → مفيش صورة وهمية');
+  await p.evaluate(()=> document.querySelector('#attendanceHistoryList img').click()); ok(await p.evaluate(()=> document.getElementById('photoLightbox').classList.contains('show') && document.getElementById('lightboxImg').src.includes('AAAA')), 'الضغط على الصورة بيكبّرها');
+  await p.evaluate(()=> document.getElementById('photoLightbox').classList.remove('show'));
+  await openP('salaryList'); ok(await kids('salaryList') > 0, 'المرتبات بتترسم لما البند يتفتح'); ok(await kids('attendanceHistoryList') === 0, 'سجل الحضور بيتفضّى لما نسيبه');
+  await openP('attendanceHistoryList'); ok(await kids('attendanceHistoryList') > 0, 'سلبي: الرجوع للبند بيرسمه تاني مش فاضي');
+  await openP('logList'); await p.evaluate(()=> document.querySelector('#logList .dayLogHead').click());
+  const btn = await p.evaluate(()=>{ const b = document.querySelector('#logList tbody button[data-id]'); return b && b.dataset.id; }); ok(!!btn, 'سجل النقط: صفوف اليوم وزرار الحذف موجودين');
+  p.on('dialog', d=> d.accept().catch(()=>{})); await p.evaluate(()=> document.querySelector('#logList tbody button[data-id]').click()); await p.waitForTimeout(500);
+  ok((await pg.writes()).some(w=> w.col === 'sales_points' && w.id === btn), 'حذف النقطة شغال على الصف الصح');
+  await openP('confirmedSubmissionsList'); ok(await p.evaluate(()=> document.querySelector('#confirmedSubmissionsList img').src.includes('AAAA')), 'صورة المهمة القديمة بتتحمّل وقت العرض');
+  ok(await p.evaluate(()=> document.querySelectorAll('#confirmedSubmissionsList .subRow').length) === 1, 'سلبي: المهمة المستنية تأكيد مش مع المؤكدة');
+  await openP('perfList'); ok(await p.evaluate(()=> document.querySelectorAll('#perfList tbody tr, #perfList .perfRow').length) === 100, 'ربط التقييم: آخر 100 زي ما هو');
+  ok(!pg.errs.length, 'مفيش أخطاء JS ' + pg.errs.join('|')); await pg.close();
+  const o = await office.open({ now, data:{ sales_employees:emps, sales_shifts:sh.slice(0, 10) } });
+  await o.call("O2.voidShift('s1_0')", 500);
+  const w = (await o.writes()).find(x=> x.col === 'sales_shifts_voided');
+  console.log('  office void →', w ? 'written' : 'n/a'); if(w) ok(w.p.clockInPhoto === PH, 'Office: أرشيف الشيفت الملغي محتفظ بالصورة');
+  else ok(false, 'Office: الإلغاء ما اتكتبش');
+  await o.close(); console.log(`\n${fail ? '❌' : '✅'} sales memory v665: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch(e=>{ console.error(e); process.exit(1); });

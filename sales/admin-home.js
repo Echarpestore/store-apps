@@ -120,7 +120,11 @@
     var ps = panels();
     ps.forEach(function(p, i){
       var show = view.type === 'panel' && i === view.index && allowed(p);
-      p.classList.toggle('sales-panel-hidden', !show);
+      var was = p.classList.contains('sales-panel-hidden');
+      if(was === show) p.classList.toggle('sales-panel-hidden', !show);
+      /* ⚡ البند بيترسم لما يتفتح، ويتفضّى لما يتقفل (sales-app.js) */
+      if(show && was && window.salesPanelShown) window.salesPanelShown(p);
+      if(!show && !was && window.salesPanelHidden) window.salesPanelHidden(p);
       p.classList.remove('sales-search-match');
       /* البانلات القديمة «مطوية» (أكورديون) — البند المفتوح لازم يبان محتواه على طول من غير ضغطة زيادة */
       if(show) markHelp(p);
