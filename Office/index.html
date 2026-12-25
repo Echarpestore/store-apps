@@ -8,7 +8,25 @@
 <title>echarpe Office</title>
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<script>
+/* 🛟 v28: الفتح عمره ما يقف ساكت — بيقول واصل فين، بيعيد لوحده مرة لو ملف وقع، وبعدها زرار إعادة المحاولة. (قبل أي ملف تاني عن قصد) */
+(function(){
+  var t0 = performance.now(), bad = '', K = 'o2_boot_retry';
+  function waiting(){ var w = document.getElementById('gateWait'); return w && w.style.display !== 'none' ? w : null; }
+  function reload(clean){ var go = function(){ location.reload(); }; if(!clean || !window.caches) return go(); var d = setTimeout(go, 3000);
+    caches.keys().then(function(n){ return Promise.all(n.filter(function(x){ return x.indexOf('echarpe-office') === 0; }).map(function(x){ return caches.delete(x); })); }).then(function(){ clearTimeout(d); go(); }, go); }
+  window.o2BootRetry = function(){ try{ sessionStorage.removeItem(K); }catch(e){} reload(true); };
+  window.addEventListener('error', function(e){ var t = e.target; if(t && t.tagName === 'SCRIPT' && t.src && waiting()){ bad = t.src.split('/').pop().split('?')[0];
+    var n = 1; try{ n = Number(sessionStorage.getItem(K)) || 0; sessionStorage.setItem(K, String(n + 1)); }catch(x){} if(n < 1 && navigator.onLine !== false) setTimeout(function(){ if(waiting()) reload(true); }, 1500); } }, true);
+  var iv = setInterval(function(){ var w = waiting(); if(!w){ clearInterval(iv); try{ sessionStorage.removeItem(K); }catch(e){} return; }
+    var s = Math.round((performance.now() - t0)/1000); if(s < 4) return;
+    var ready = document.readyState !== 'loading', msg = navigator.onLine === false ? '📴 مفيش نت على الموبايل' : bad ? 'ملف ماتحمّلش (' + bad + ')' : !ready ? '⏳ بيحمّل الملفات… النت بطيء (' + s + ' ث)' : '⏳ بيتأكد من الدخول… (' + s + ' ث)';
+    var m = document.getElementById('bootMsg'); if(!m){ m = document.createElement('div'); m.id = 'bootMsg'; m.style.cssText = 'margin-top:12px;font-weight:700'; w.appendChild(m); } m.textContent = msg;
+    if((s >= 12 || bad || navigator.onLine === false) && !document.getElementById('bootBtn')){ var b = document.createElement('button'); b.id = 'bootBtn'; b.className = 'btn p w'; b.style.marginTop = '14px'; b.textContent = '🔄 جرّب تاني'; b.onclick = window.o2BootRetry; w.appendChild(b); }
+  }, 1000);
+})();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><!-- الخط مبيوقّفش الفتح -->
 <link rel="stylesheet" href="../office2/office2.css?v=6">
 </head>
 <body>
