@@ -20,7 +20,7 @@ const srv = http.createServer((q, r)=>{ const u = q.url.split('?')[0]; hits[u] =
   dead = true; await p.goto(base).catch(()=>{}); ok(await opened(9000), 'النت مقطوع → بيفتح من نسخة الجهاز'); dead = false;
   // ملف واقع خالص: رسالة وزرار، مش سكوت
   ver = '10000'; failN = { '/office2/office2.js':999 }; await p.goto(base, { waitUntil:'commit' }); await p.waitForSelector('#bootBtn', { timeout:30000 }).catch(()=>{}); const tx = await p.evaluate(()=> (document.getElementById('gateWait')||{ innerText:'' }).innerText); console.log('    ', tx.replace(/\n+/g, ' | ')); ok(/office2\.js/.test(tx) && /جرّب تاني/.test(tx), 'ملف واقع نهائي → بيقول إيه اللي ناقص ومعاه زرار'); await p.screenshot({ path:'/tmp/boot.png' });
-  failN = {}; await p.click('#bootBtn'); ok(await opened(12000), 'الزرار بيصلّحها ويفتح'); ok(await p.evaluate(async()=> !(await caches.keys()).some(k=> /echarpe-office-v(?!802)/.test(k))), 'مفيش مخازن قديمة سايبة');
+  failN = {}; await p.click('#bootBtn'); ok(await opened(12000), 'الزرار بيصلّحها ويفتح'); ok(await p.evaluate(async()=> !(await caches.keys()).some(k=> /echarpe-office-v(?!803)/.test(k))), 'مفيش مخازن قديمة سايبة');
   const st = await p.evaluate(async()=>{ const c = await caches.open('other-app'); await c.put('/x', new Response('1')); return true; }); await p.evaluate(()=> window.o2BootRetry()); await p.waitForTimeout(1500); ok(await p.evaluate(()=> caches.has('other-app')), 'سلبي: مبيمسحش مخازن باقي البرامج');
   await b.close(); srv.close(); srv.closeAllConnections && srv.closeAllConnections(); console.log(`\n${fail ? '❌' : '✅'} office boot v28: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e=>{ console.error(e); process.exit(1); });

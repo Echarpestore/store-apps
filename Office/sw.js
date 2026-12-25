@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echarpe-office-v802';
+const CACHE_NAME = 'echarpe-office-v803';
 /* 🛟 v801 (25-12 — «مش بيفتح»): الملفات اللي ليها رقم نسخة في مخزن لوحده **مبيتمسحش مع كل تحديث** — التحديث بينزّل اللي اتغيّر بس.
    كان كل تحديث بيمسح الـ25 ملف وينزّلهم من الأول، ولو واحد وقع في نت ضعيف Office بيقف على «بيفتح…». وكمان كان ممكن يحفظ رد غلط
    لمكتبة Firebase (رد «opaque» مبيبانش نجح ولا لأ) ويفضل يستخدمه. دلوقتي: محاولات بمهلة، ومبيتحفظش غير رد مؤكد إنه نجح. */
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (e)=>{
   if(e.request.method !== 'GET') return;
   if(VERSIONED.test(e.request.url)){ e.respondWith(getFile(e.request.url)); return; }
   if(e.request.mode === 'navigate'){ // الصفحة نفسها: من النت، ولو اتأخر 5 ثواني من نسخة الجهاز
-    e.respondWith((async ()=>{ const c = await caches.open(CACHE_NAME); const net = fetch(e.request).then((r)=>{ if(r.ok) c.put('./', r.clone()).catch(()=>{}); return r; }); const old = await c.match('./'); if(!old) return net; net.catch(()=>{}); return Promise.race([net, sleep(5000).then(()=> old)]).catch(()=> old); })());
+    e.respondWith((async ()=>{ const c = await caches.open(CACHE_NAME); const net = fetch(e.request.url, { cache:'no-cache', credentials:'same-origin' }).then((r)=>{ if(r.ok) c.put('./', r.clone()).catch(()=>{}); return r; }); const old = await c.match('./'); if(!old) return net; net.catch(()=>{}); return Promise.race([net, sleep(5000).then(()=> old)]).catch(()=> old); })());
     return;
   }
   if(new URL(e.request.url).origin !== self.location.origin) return;      // Firestore وغيره: المتصفح يتعامل معاه لوحده

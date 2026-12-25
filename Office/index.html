@@ -19,18 +19,25 @@
      Office مبيستخدمش الدخول بجوجل → بنرفضها فورًا والدخول العادي بيكمّل. */
   if(!window.gapi) window.gapi = { iframes: { Iframe: function(){}, getContext: function(){ throw new Error('popup sign-in off'); } } };
   var NI = 'o2_noidb', AK = 'firebase:authUser:AIzaSyCa6Qho3IKoKE_jCNHYuFX6rtaV88jekQs:[DEFAULT]', probed = false;
-  try{ if(sessionStorage.getItem(NI) === '1'){ window.O2_NOIDB = true; Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }); var mr = localStorage.getItem('o2_auth_mirror'); if(mr) localStorage.setItem(AK, mr); } }catch(e){}
+  try{ if(Number(localStorage.getItem(NI)) > Date.now()){ window.O2_NOIDB = true; Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }); var mr = localStorage.getItem('o2_auth_mirror'); if(mr) localStorage.setItem(AK, mr); } }catch(e){}
   var _f = window.fetch; window.fetch = function(u, o){ var url = String((u && u.url) || u);
     if(!waiting() || !/(identitytoolkit|securetoken)\.googleapis\.com/.test(url) || /signInWithPassword/.test(url)) return _f.apply(this, arguments);
-    var c = new AbortController(), t = setTimeout(function(){ c.abort(); }, 6000); return _f.call(window, u, Object.assign({}, o, { signal: c.signal })).finally(function(){ clearTimeout(t); }); };
+    reqs++; var c = new AbortController(), t = setTimeout(function(){ c.abort(); }, 6000); return _f.call(window, u, Object.assign({}, o, { signal: c.signal })).finally(function(){ clearTimeout(t); }); };
   function noteErr(m){ if(waiting() && m && !err) err = String(m).slice(0, 140); }
   window.addEventListener('unhandledrejection', function(e){ noteErr(e.reason && (e.reason.code || e.reason.message)); });
-  function probe(){ if(probed || window.O2_NOIDB) return; probed = true; var done = false, stuck = function(){ if(done || !waiting()) return; done = true; try{ sessionStorage.setItem(NI, '1'); }catch(e){} location.reload(); };
-    try{ var r = indexedDB.open('o2_probe', 1); r.onsuccess = function(){ done = true; r.result.close(); }; r.onerror = stuck; setTimeout(stuck, 6000); }catch(e){ stuck(); } }
+  /* v30: الفحص بقى على مخزن الدخول **نفسه** (قراية فعلية) — ممكن يكون مقفول من تبويب/برنامج تاني واقف وباقي المخازن سليمة.
+     وفي كل الأحوال: 10 ثواني من غير رد = بنفتح من غير التخزين (بنسخة الدخول على الجهاز، أو شاشة الإيميل). الوضع ده بيفضل 12 ساعة. */
+  var VER = 30, idb = '…', reqs = 0, readyAt = 0;
+  function noIdb(){ try{ localStorage.setItem(NI, String(Date.now() + 12*3600000)); }catch(e){} fresh(); }
+  function fresh(){ location.replace(location.pathname + '?r=' + Date.now()); }
+  window.o2NoIdb = noIdb;
+  function probe(){ if(probed) return; probed = true; readyAt = performance.now(); if(window.O2_NOIDB){ idb = 'off'; return; }
+    try{ var r = indexedDB.open('firebaseLocalStorageDb'); r.onupgradeneeded = function(){ idb = 'new'; r.transaction.abort(); }; r.onerror = function(){ if(idb !== 'new') idb = 'err'; };
+      r.onsuccess = function(){ var d = r.result; try{ var q = d.transaction('firebaseLocalStorage', 'readwrite').objectStore('firebaseLocalStorage').getAllKeys(); q.onsuccess = function(){ idb = 'ok'; d.close(); }; q.onerror = function(){ idb = 'err'; d.close(); }; }catch(e){ idb = 'bad'; d.close(); } }; }catch(e){ idb = 'err'; } }
   function waiting(){ var w = document.getElementById('gateWait'); return w && w.style.display !== 'none' ? w : null; }
-  function reload(clean){ var go = function(){ location.reload(); }; if(!clean || !window.caches) return go(); var d = setTimeout(go, 3000);
+  function reload(clean){ var go = fresh; if(!clean || !window.caches) return go(); var d = setTimeout(go, 3000);
     caches.keys().then(function(n){ return Promise.all(n.filter(function(x){ return x.indexOf('echarpe-office') === 0; }).map(function(x){ return caches.delete(x); })); }).then(function(){ clearTimeout(d); go(); }, go); }
-  window.o2BootRetry = function(){ try{ sessionStorage.removeItem(K); sessionStorage.removeItem(NI); }catch(e){} reload(true); };
+  window.o2BootRetry = function(){ try{ sessionStorage.removeItem(K); }catch(e){} reload(true); };
   window.addEventListener('error', function(e){ var t = e.target; if(!t || t === window) noteErr(e.message); if(t && t.tagName === 'SCRIPT' && t.src && waiting()){ bad = t.src.split('/').pop().split('?')[0];
     var n = 1; try{ n = Number(sessionStorage.getItem(K)) || 0; sessionStorage.setItem(K, String(n + 1)); }catch(x){} if(n < 1 && navigator.onLine !== false) setTimeout(function(){ if(waiting()) reload(true); }, 1500); } }, true);
   var iv = setInterval(function(){ var w = waiting(); if(!w){ clearInterval(iv); try{ sessionStorage.removeItem(K); }catch(e){} return; }
@@ -38,7 +45,10 @@
     var ready = document.readyState !== 'loading'; if(ready && !bad) probe();
     var msg = err && !bad ? '⚠️ خطأ: ' + err : navigator.onLine === false ? '📴 مفيش نت على الموبايل' : bad ? 'ملف ماتحمّلش (' + bad + ')' : !ready ? '⏳ بيحمّل الملفات… النت بطيء (' + s + ' ث)' : '⏳ بيتأكد من الدخول… (' + s + ' ث)';
     var m = document.getElementById('bootMsg'); if(!m){ m = document.createElement('div'); m.id = 'bootMsg'; m.style.cssText = 'margin-top:12px;font-weight:700'; w.appendChild(m); } m.textContent = msg;
-    if((s >= 12 || bad || navigator.onLine === false) && !document.getElementById('bootBtn')){ var b = document.createElement('button'); b.id = 'bootBtn'; b.className = 'btn p w'; b.style.marginTop = '14px'; b.textContent = '🔄 جرّب تاني'; b.onclick = window.o2BootRetry; w.appendChild(b); }
+    if((s >= 12 || bad || navigator.onLine === false) && !document.getElementById('bootBtn')){ var b = document.createElement('button'); b.id = 'bootBtn'; b.className = 'btn p w'; b.style.marginTop = '14px'; b.textContent = '🔄 جرّب تاني'; b.onclick = window.o2BootRetry; w.appendChild(b);
+      if(!window.O2_NOIDB && ready && !bad){ var b2 = document.createElement('button'); b2.className = 'btn w'; b2.style.marginTop = '8px'; b2.textContent = 'ادخل بالإيميل والباسورد'; b2.onclick = noIdb; w.appendChild(b2); } }
+    if(s >= 6){ var dg = document.getElementById('bootDiag'); if(!dg){ dg = document.createElement('div'); dg.id = 'bootDiag'; dg.dir = 'ltr'; dg.style.cssText = 'margin-top:12px;font-size:11px;opacity:.75'; w.appendChild(dg); } dg.textContent = 'v' + VER + ' · storage ' + idb + ' · login ' + reqs + ' · ' + (window.firebase ? 'fb' : 'no-fb') + (window.O2 ? '' : ' · no-app'); }
+    if(readyAt && !window.O2_NOIDB && !bad && window.O2 && performance.now() - readyAt > 10000){ clearInterval(iv); noIdb(); }
   }, 1000);
 })();
 </script>
