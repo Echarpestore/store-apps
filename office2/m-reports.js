@@ -233,8 +233,13 @@ function ratRange(){
   const d = Number(rat.quick); return { from:u.bizDayStart(t0 - (d-1)*DAY + DAY/2), to:now, days:d };
 }
 function ratIn(list, r, branch){ return (list||[]).filter(e=> ratValid(e) && Number(e.ts) >= r.from && Number(e.ts) <= r.to && (!branch || e.branch === branch)); }
-async function ratLoadOld(r){ const k = r.from + '|' + r.to; if(rat.old[k] || rat.busy) return; rat.busy = true; rat.err = '';
-  try{ const s = await u.db.collection('entries').where('ts','>=', r.from).where('ts','<=', r.to).get(); rat.old[k] = s.docs.map(d=> Object.assign({ id:d.id }, d.data())); }catch(e){ rat.err = String(e && (e.code||e.message)); }
+/* v6 (25-12 — «مش عارف أعمل فترة»): مفتاح الفترة كان فيه «دلوقتي» بالملّي ثانية، فأي فترة آخرها النهاردة كانت بتتحمّل وتتعاد للأبد.
+   دلوقتي: بنقرا الجزء الأقدم من اللايف بس (لحد ratCut — ثابت طول اليوم) ونضيف عليه اللايف، وبمهلة وزرار إعادة. */
+function ratCut(){ return u.bizDayStart(Date.now() - (HAVE_DAYS-1)*DAY); }
+function ratOldEnd(r){ return Math.min(ratCut(), u.bizDayStart(r.to) + DAY); }
+function ratKey(r){ return r.from + '|' + ratOldEnd(r); }
+async function ratLoadOld(r){ const k = ratKey(r); if(rat.old[k] || rat.busy) return; rat.busy = true; rat.err = '';
+  try{ const s = await Promise.race([ u.db.collection('entries').where('ts','>=', r.from).where('ts','<', ratOldEnd(r)).get(), new Promise((_, no)=> setTimeout(()=> no(new Error('النت بطيء')), 30000)) ]); rat.old[k] = s.docs.map(d=> Object.assign({ id:d.id }, d.data())); }catch(e){ rat.err = String(e && (e.code||e.message)); }
   rat.busy = false; u.render(); }
 function nameOf(e){ const ph = e.customerPhone || ''; if(e.customerName) return e.customerName; return ph && e_has(ph) && custName[ph] !== '—' ? custName[ph] : ''; }
 // 👤 الأسماء: مستند العميل = رقم التليفون — بنقرا الأرقام اللي ظاهرة بس (مش كل العملاء)
@@ -250,10 +255,10 @@ function ratRow(e){
 }
 function rRated(){
   const Q = [['today','النهاردة'],['yest','امبارح'],['7','7 أيام'],['30','30 يوم'],['custom','فترة']]; const today = u.bizKey(Date.now());
-  const ctl = `<div class="card full"><div class="seg tabs">${Q.map(([k,t])=>`<button class="${rat.quick===k?'on':''}" onclick="O2.reports.ratQuick('${k}')">${t}</button>`).join('')}</div>${rat.quick==='custom' ? `<div class="rt-d"><label>من<input type="date" value="${rat.from}" max="${today}" onchange="O2.reports.ratDate('from',this.value)"></label><label>إلى<input type="date" value="${rat.to}" max="${today}" onchange="O2.reports.ratDate('to',this.value)"></label></div>` : ''}${branchSel(rat.branch, 'ratBranch', true)}</div>`;
+  const ctl = `<div class="card full"><div class="seg tabs">${Q.map(([k,t])=>`<button class="${rat.quick===k?'on':''}" onclick="O2.reports.ratQuick('${k}')">${t}</button>`).join('')}</div>${rat.quick==='custom' ? `<div class="rt-d"><label>من<input type="date" value="${rat.from}" max="${today}" onchange="O2.reports.ratDate('from',this.value)"></label><label>إلى<input type="date" value="${rat.to}" max="${today}" onchange="O2.reports.ratDate('to',this.value)"></label></div><div class="btns" style="margin:0 0 10px"><button class="btn" style="flex:1;min-height:40px" onclick="O2.reports.ratMonth(0)">الشهر ده</button><button class="btn" style="flex:1;min-height:40px" onclick="O2.reports.ratMonth(1)">الشهر اللي فات</button></div>` : ''}${branchSel(rat.branch, 'ratBranch', true)}</div>`;
   const rg = ratRange(); if(!rg) return ctl + `<div class="card full"><div class="empty">اختار تاريخ البداية والنهاية — أقصى فترة ${RAT_MAX_DAYS} يوم</div></div>`;
-  let src = u.D.ratings || []; const old = rg.from < Date.now() - HAVE_DAYS*DAY + 3600000;
-  if(old){ const k = rg.from + '|' + rg.to; if(rat.err) return ctl + `<div class="card full"><b style="color:var(--bad)">تعذر التحميل: ${u.esc(rat.err)}</b></div>`; if(!rat.old[k]){ setTimeout(()=> ratLoadOld(rg), 0); return ctl + `<div class="card full"><h3>⏳ بيجيب تقييمات الفترة</h3><div class="skel"></div></div>`; } src = rat.old[k]; }
+  let src = u.D.ratings || []; const cut = ratCut(), old = rg.from < cut;
+  if(old){ const k = ratKey(rg); if(rat.err) return ctl + `<div class="card full"><b style="color:var(--bad)">تعذر التحميل: ${u.esc(rat.err)}</b><button class="btn p" style="width:100%;min-height:44px;margin-top:10px" onclick="O2.reports.ratRetry()">🔄 جرّب تاني</button></div>`; if(!rat.old[k]){ setTimeout(()=> ratLoadOld(rg), 0); return ctl + `<div class="card full"><h3>⏳ بيجيب تقييمات الفترة</h3><div class="skel"></div></div>`; } src = rat.old[k].concat(src.filter(e=> Number(e.ts) >= cut)); }
   else if(u.loaded && !u.loaded('ratings')) return ctl + `<div class="card full"><h3>⏳ بيجيب التقييمات</h3><div class="skel"></div></div>`;
   const all = ratIn(src, rg, rat.branch), sm = ratingsSummary(all); const n = f=> all.filter(e=> ratIs(e, f)).length;
   // المقارنة: نفس المدة اللي قبلها على طول — بس لو بياناتها محمّلة كلها
@@ -297,6 +302,8 @@ O2.reports = {
   quick: perSetQuick, from(v){ if(!v) return; per.from = v; per.quick = ''; perLoad(); }, to(v){ if(!v) return; per.to = v; per.quick = ''; perLoad(); }, pBranch(b){ per.branch = b; u.render(); },
   topBranch(b){ topBranch = b; u.render(); }, gxBranch(b){ gxBranch = b; u.render(); },
   ratFilter(f){ rat.filter = String(f); rat.more = 1; u.render(); }, ratBranch(b){ rat.branch = b; rat.more = 1; u.render(); }, ratMore(){ rat.more++; u.render(); },
+  ratRetry(){ rat.err = ''; u.render(); },
+  ratMonth(back){ let r = u.caiMonthRange(Date.now()); if(back) r = u.caiMonthRange(r.start - DAY); rat.from = u.caiKey(r.start + DAY/2); rat.to = back ? u.caiKey(r.end - DAY/2) : u.bizKey(Date.now()); rat.more = 1; rat.err = ''; u.render(); },
   ratQuick(q){ rat.quick = q; rat.more = 1; rat.err = ''; if(q === 'custom' && !rat.from){ rat.to = u.bizKey(Date.now()); rat.from = u.bizKey(Date.now() - 6*DAY); } u.render(); }, ratDate(k, v){ if(!v) return; rat[k] = v; rat.more = 1; rat.err = ''; u.render(); }, invoice: openInvoice
 };
 O2.register('reports', { icon:'📊', title:'التقارير', desc:'مبيعات أي فترة · الأكثر مبيعًا 30 يوم · فرص الزيادة · نشاط التطبيق · التقييمات والتعليقات', order:20, tab:'more', enter, render });

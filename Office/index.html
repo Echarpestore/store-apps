@@ -27,7 +27,7 @@
   window.addEventListener('unhandledrejection', function(e){ noteErr(e.reason && (e.reason.code || e.reason.message)); });
   /* v30: الفحص بقى على مخزن الدخول **نفسه** (قراية فعلية) — ممكن يكون مقفول من تبويب/برنامج تاني واقف وباقي المخازن سليمة.
      وفي كل الأحوال: 10 ثواني من غير رد = بنفتح من غير التخزين (بنسخة الدخول على الجهاز، أو شاشة الإيميل). الوضع ده بيفضل 12 ساعة. */
-  var VER = 30, idb = '…', reqs = 0, readyAt = 0;
+  var VER = 31, idb = '…', reqs = 0, readyAt = 0;
   function noIdb(){ try{ localStorage.setItem(NI, String(Date.now() + 12*3600000)); }catch(e){} fresh(); }
   function fresh(){ location.replace(location.pathname + '?r=' + Date.now()); }
   window.o2NoIdb = noIdb;
@@ -108,7 +108,7 @@
 <script src="../office2/m-hire.js?v=1"></script>
 <script src="../office2/m-live.js?v=5"></script>
 <script src="../office2/m-accounts.js?v=2"></script>
-<script src="../office2/m-reports.js?v=5"></script>
+<script src="../office2/m-reports.js?v=6"></script>
 <script src="../office2/m-days.js?v=1"></script>
 <script src="../office2/m-cash.js?v=2"></script>
 <script src="../office2/cctv-review-core.js?v=4"></script>
