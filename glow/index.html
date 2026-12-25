@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<script>/* 🛟 25-12: Firebase على الموبايل بيستنى apis.google.com (الدخول بجوجل — مش مستخدم هنا) لحد دقيقة قبل ما يقرا الدخول المحفوظ، فالبرنامج بيقف لو مردّش. بنرفضها فورًا. */
+if(!window.gapi) window.gapi = { iframes: { Iframe: function(){}, getContext: function(){ throw new Error('popup sign-in off'); } } };</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Glow · نادي العملاء</title>
 <meta name="theme-color" content="#F4B9C6">

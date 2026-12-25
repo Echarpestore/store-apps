@@ -82,8 +82,8 @@ ok(/window\.ChatAlert\.update\(rows,\s*\{ open: !!CST\.open, activeId: CST\.acti
   const i1 = h.indexOf(tag), i2 = h.search(/chat-staff-ui\.js\?v=7(6[2-9]|[7-9]\d)/);
   ok(i1 > 0 && i2 > i1, f + ': chat-alert.js قبل chat-staff-ui.js ≥ v762');
 });
-ok(/pos-shell-v7(6[2-9]|[7-9]\d)/.test(fs.readFileSync(path.join(ROOT,'pos','sw.js'),'utf8')), 'pos sw v762');
-ok(/store-apps-shell-v6(3[6-9]|[4-9]\d)/.test(fs.readFileSync(path.join(ROOT,'sales','sw.js'),'utf8')), 'sales sw ≥ v636');
+ok(/pos-shell-v(7(6[2-9]|[7-9]\d)|[89]\d\d)/.test(fs.readFileSync(path.join(ROOT,'pos','sw.js'),'utf8')), 'pos sw v762');
+ok(/store-apps-shell-v(6(3[6-9]|[4-9]\d)|[7-9]\d\d)/.test(fs.readFileSync(path.join(ROOT,'sales','sw.js'),'utf8')), 'sales sw ≥ v636');
 ok(Number((/echarpe-office-v(\d+)/.exec(require('fs').readFileSync(require('path').join(__dirname, '..', 'Office', 'sw.js'), 'utf8')) || [])[1]) >= 754, 'Office sw ≥ v754');
 console.log(`  ${pass} ناجح · ${fail} فاشل`);
 if(fail) process.exitCode = 1;

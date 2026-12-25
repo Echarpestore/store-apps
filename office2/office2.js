@@ -11,7 +11,10 @@
 const CFG = { apiKey:"AIzaSyCa6Qho3IKoKE_jCNHYuFX6rtaV88jekQs", authDomain:"customer-feedback-8ac1d.firebaseapp.com", projectId:"customer-feedback-8ac1d", storageBucket:"customer-feedback-8ac1d.firebasestorage.app", messagingSenderId:"408860081491", appId:"1:408860081491:web:c5fa8b8e757c13196375a6" };
 const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(CFG);
 const auth = firebase.auth(app); const db = firebase.firestore(app);
-try{ db.settings({ cacheSizeBytes: 60*1024*1024, merge:true }); db.enablePersistence({ synchronizeTabs:true }).catch(()=>{}); }catch(e){}
+/* v28: كاش الجهاز بيتفتح **بعد** ما الدخول يتأكد (كان بيزاحمه على نفس التخزين)، ولو التخزين متعلّق (O2_NOIDB) بنشتغل من غيره */
+let _dbReady = false;
+function openCache(){ if(_dbReady) return; _dbReady = true; try{ db.settings({ cacheSizeBytes: 60*1024*1024, merge:true }); if(!window.O2_NOIDB) db.enablePersistence({ synchronizeTabs:true }).catch(()=>{}); }catch(e){} }
+function mirrorAuth(user){ try{ if(user && user.email && user.toJSON) localStorage.setItem('o2_auth_mirror', JSON.stringify(user.toJSON())); }catch(e){} }
 const GATE_DOC = 'office_gate', SESS_KEY = 'office2_gate_sess', SESS_HOURS = 10;
 const DAY = 86400000; const WINDOW_DAYS = 45; const PAY_WINDOW_DAYS = 75;   // v17: الحضور/الإجازات/الرصيد لازم يغطوا الشهر اللي فات كله — وإلا مرتب الشهر اللي فات بيطلع فيه غياب وهمي
 const GLOW = ['Glow'];
@@ -108,7 +111,7 @@ document.getElementById('gCodeBtn').onclick = async ()=>{
 document.getElementById('gCode').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('gCodeBtn').click(); });
 document.getElementById('gPass').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('gLogin').click(); });
 try{ document.getElementById('gEmail').value = localStorage.getItem('office_email') || ''; }catch(e){}
-auth.onAuthStateChanged(u=>{ try{ if(u && u.email) localStorage.setItem('office_email', u.email); }catch(e){} gateFlow(u); });
+auth.onAuthStateChanged(u=>{ openCache(); mirrorAuth(u); try{ if(u && u.email) localStorage.setItem('office_email', u.email); }catch(e){} gateFlow(u); });
 
 /* ---------- 📦 البيانات ---------- */
 const D = { employees:[], shifts:[], breaks:[], points:[], ratings:[], leaves:[], bonus:[], sales:[], salesReady:{ ms:false, srv:false }, salesErr:'', settings:{}, credits:[], staffOrders:[], advances:[], deductions:[], salaryPays:[], commPays:[], expenses:[], advCfg:{} };
@@ -170,7 +173,7 @@ async function fetchRange(col, field, from, to, fields){
   const s = await db.collection(col).where(field, '>=', from).where(field, '<', to).get(); if(isCache(s)) throw new Error('offline'); return rowsOf(s);
 }
 /* مخزن بسيط على الجهاز للتاريخ الخفيف */
-function kv(mode, fn){ return new Promise((ok)=>{ try{ const r = indexedDB.open('office2_fast', 1); r.onupgradeneeded = ()=> r.result.createObjectStore('kv'); r.onerror = ()=> ok(null); r.onsuccess = ()=>{ try{ const t = r.result.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = ()=>{ ok(q && q.result); r.result.close(); }; t.onerror = t.onabort = ()=> ok(null); }catch(e){ ok(null); } }; }catch(e){ ok(null); } }); }
+function kv(mode, fn){ return new Promise((ok)=>{ setTimeout(()=> ok(null), 3000); try{ const r = indexedDB.open('office2_fast', 1); r.onupgradeneeded = ()=> r.result.createObjectStore('kv'); r.onerror = ()=> ok(null); r.onsuccess = ()=>{ try{ const t = r.result.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = ()=>{ ok(q && q.result); r.result.close(); }; t.onerror = t.onabort = ()=> ok(null); }catch(e){ ok(null); } }; }catch(e){ ok(null); } }); }
 /* تاريخ (قبل liveFrom) + مستمع حي للجديد → D[key]. state: '' لسه · 'old' من الجهاز · 'ok' من السيرفر */
 const H = {};
 function hybrid(key, col, field, since, liveFrom, fields, after){
@@ -617,7 +620,7 @@ const O2 = {
   inboxTab(t){ inboxTab = t; render(); }, moneyTab(t){ moneyTab = t; render(); }, payMonth(d){ payOffset += d; render(); },
   paySheet, paySalary, payComm, addAdvance, addDeduction, addExpense, invoice: invoiceSheet,
   day(d){ const a = branchDay.split('-').map(Number); branchDay = caiKey(caiStamp(a[0],a[1],a[2],12,0) + d*DAY); if(branchDay > bizKey(Date.now())) branchDay = bizKey(Date.now()); render(); }, dayPick(v){ if(v) { branchDay = v; render(); } },
-  logout(){ try{ sessionStorage.removeItem(SESS_KEY); }catch(e){} auth.signOut(); location.reload(); }
+  logout(){ try{ sessionStorage.removeItem(SESS_KEY); }catch(e){} try{ localStorage.removeItem('o2_auth_mirror'); }catch(e){} Promise.resolve(auth.signOut()).catch(()=>{}).then(()=> location.reload()); }
 };
 O2.register = (name, mod)=>{ MODS[name] = mod; if(booted && screenName==='more') render(); };
 O2.mods = MODS;
