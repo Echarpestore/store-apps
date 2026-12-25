@@ -2,7 +2,7 @@
    📊 Office 2 — التقارير (منقولة من Office/office.js #page-reports)
    ------------------------------------------------------------
    💰 مبيعات فترة (ofSales665…) · 🔥 الأكثر مبيعًا 30 يوم (topSellers · ofTopStock) ·
-   📈 فرص الزيادة (growth…) · 📱 نشاط التطبيق (daily… · ratingsSummary) · 🔎 مين قيّم (renderWhoRated)
+   📈 فرص الزيادة (growth…) · 📱 نشاط التطبيق (daily… · ratingsSummary) · ⭐ التقييمات
    · القراءة يوم بيوم من u.loadDay (كاش مشترك) — مفيش استعلام مفتوح على المبيعات كلها
    · العملاء بيتقروا بنافذة 14 يوم بس (createdAt / welcomeGranted_*) مش الكل زي Office القديم
    · اليوم = يوم القاهرة التقويمي (نفس صفحة الفرع في Office 2) مش ساعة القفل بتاعة Office القديم
@@ -215,14 +215,28 @@ function rActivity(){
   return ctl + card('📱 تحميلات التطبيق', dl, 'تحميل', '#3b82f6') + card('🎁 مكافأة أول تحميل', wl, 'مكافأة', 'var(--warn)') + card('⭐ النقط المكتسبة', pt, 'نقطة', 'var(--good)') + rating;
 }
 
-/* ---------- ٥) 🔎 مين قيّم ---------- */
-let ratFilter = 'bad', ratBranch = ''; const custName = {}; let namesBusy = false;
+/* ---------- ٥) ⭐ التقييمات ----------
+   v5 (25-12 — «ليه أشوف الوحش الأول ومدة معينة؟ عايز أشوف بالفترة»): كانت آخر 45 يوم إجباري، السيّئ الأول، ومئات «مجهول».
+   دلوقتي: فترة يختارها المالك (ومقارنة بنفس المدة اللي قبلها) · الأحدث الأول يوم بيوم · ملخص بكل الوشوش · وتقييمات الشاشة
+   اللي من غير اسم ولا كلام سطر واحد لكل يوم (بتتفتح لوحدها في فلتر الزعلانين — وقتها وفرعها مفيدين للمتابعة). */
+const rat = { quick:'7', from:'', to:'', filter:'all', branch:'', more:1, old:{}, busy:false, err:'' }; const custName = {}; let namesBusy = false;
+const HAVE_DAYS = 45, RAT_MAX_DAYS = 92;                  // u.D.ratings محمّلة 45 يوم لايف — الأقدم بيتقري لما يتطلب بس
+function hasNote(e){ return !!(e && e.note && String(e.note).trim()); }
 function ratSource(e){ return (e && (e.source === 'app_after_visit' || e.saleId)) ? 'app' : 'kiosk'; }
-function ratRows(list, filter, branch){
-  const rows = (list||[]).filter(e=>{ if(!e || !(Number(e.r) >= 1 && Number(e.r) <= RATING_MAX)) return false; if(branch && e.branch !== branch) return false; if(filter==='bad') return Number(e.r) <= 2; if(filter==='notes') return !!(e.note && String(e.note).trim()); if(filter==='app') return ratSource(e)==='app'; if(filter==='kiosk') return ratSource(e)==='kiosk'; return true; });
-  rows.sort((a,b)=> (Number(a.r) - Number(b.r)) || (Number(b.ts) - Number(a.ts))); return rows;
+function ratValid(e){ const r = Number(e && e.r); return r >= 1 && r <= RATING_MAX; }
+function ratIs(e, f){ const r = Number(e.r); return f==='notes' ? hasNote(e) : f==='bad' ? r <= 2 : f==='app' ? ratSource(e)==='app' : /^[1-4]$/.test(f) ? r === Number(f) : true; }
+function ratRange(){
+  const now = Date.now(), t0 = u.bizDayStart(now); const st = k=>{ const a = String(k).split('-').map(Number); return u.bizDayStart(u.caiStamp(a[0],a[1],a[2],12,0)); };
+  if(rat.quick === 'today') return { from:t0, to:now, days:1 };
+  if(rat.quick === 'yest') return { from:u.bizDayStart(t0 - DAY/2), to:t0 - 1, days:1 };
+  if(rat.quick === 'custom'){ if(!rat.from || !rat.to || rat.from > rat.to) return null; const f = st(rat.from), e = Math.min(now, st(rat.to) + DAY - 1), d = Math.round((st(rat.to) - f)/DAY) + 1; return d > RAT_MAX_DAYS ? null : { from:f, to:e, days:d }; }
+  const d = Number(rat.quick); return { from:u.bizDayStart(t0 - (d-1)*DAY + DAY/2), to:now, days:d };
 }
-function nameOf(e){ const ph = e.customerPhone || ''; if(e.customerName) return e.customerName; return ph && custName[ph] ? custName[ph] : ''; }
+function ratIn(list, r, branch){ return (list||[]).filter(e=> ratValid(e) && Number(e.ts) >= r.from && Number(e.ts) <= r.to && (!branch || e.branch === branch)); }
+async function ratLoadOld(r){ const k = r.from + '|' + r.to; if(rat.old[k] || rat.busy) return; rat.busy = true; rat.err = '';
+  try{ const s = await u.db.collection('entries').where('ts','>=', r.from).where('ts','<=', r.to).get(); rat.old[k] = s.docs.map(d=> Object.assign({ id:d.id }, d.data())); }catch(e){ rat.err = String(e && (e.code||e.message)); }
+  rat.busy = false; u.render(); }
+function nameOf(e){ const ph = e.customerPhone || ''; if(e.customerName) return e.customerName; return ph && e_has(ph) && custName[ph] !== '—' ? custName[ph] : ''; }
 // 👤 الأسماء: مستند العميل = رقم التليفون — بنقرا الأرقام اللي ظاهرة بس (مش كل العملاء)
 async function loadNames(rows){
   const phones = [...new Set(rows.map(e=> e.customerPhone).filter(p=> p && !e_has(p)))].slice(0, 60); if(!phones.length || namesBusy) return; namesBusy = true;
@@ -230,15 +244,33 @@ async function loadNames(rows){
   namesBusy = false; u.render();
 }
 function e_has(p){ return Object.prototype.hasOwnProperty.call(custName, p); }
+function ratRow(e){
+  const r = Number(e.r), ph = e.customerPhone || '', nm = nameOf(e), app = ratSource(e)==='app';
+  return `<div class="rt-r${hasNote(e)?' note':''}"><span class="rt-f">${FACE[r]}</span><div class="rt-b"><div class="rt-h"><b>${nm || ph ? u.esc(nm || ph) : 'من غير اسم'}</b><time>${u.hm(e.ts||0)}</time></div>${hasNote(e) ? `<p>${u.esc(String(e.note).trim())}</p>` : ''}<small>${brName(e.branch||'—')} · ${app?'التطبيق':'شاشة الفرع'}${e.servedByEmployeeName?' · مع '+u.esc(e.servedByEmployeeName):''}</small>${ph || e.saleId ? `<div class="rt-a">${ph?`<a class="btn" href="tel:${u.esc(ph)}">📞 اتصل</a>`:''}${e.saleId?`<button class="btn" onclick="O2.reports.invoice('${u.esc(e.saleId)}')">🧾 الفاتورة</button>`:''}</div>` : ''}</div></div>`;
+}
 function rRated(){
-  const all = u.D.ratings || []; const counts = {}; ['bad','notes','app','kiosk','all'].forEach(k=>{ counts[k] = ratRows(all, k, ratBranch).length; });
-  const seg = `<div class="seg full" style="flex-wrap:wrap"><button class="${ratFilter==='bad'?'on':''}" onclick="O2.reports.ratFilter('bad')">😠 محتاج متابعة ${counts.bad}</button><button class="${ratFilter==='notes'?'on':''}" onclick="O2.reports.ratFilter('notes')">💬 كتبوا كلام ${counts.notes}</button><button class="${ratFilter==='app'?'on':''}" onclick="O2.reports.ratFilter('app')">📱 التطبيق ${counts.app}</button><button class="${ratFilter==='kiosk'?'on':''}" onclick="O2.reports.ratFilter('kiosk')">🖥️ شاشة الفرع ${counts.kiosk}</button><button class="${ratFilter==='all'?'on':''}" onclick="O2.reports.ratFilter('all')">الكل ${counts.all}</button></div>`;
-  const chips = `<div class="seg full" style="flex-wrap:wrap"><button class="${!ratBranch?'on':''}" onclick="O2.reports.ratBranch('')">كل الفروع</button>${u.branches().map(b=>`<button class="${b===ratBranch?'on':''}" onclick="O2.reports.ratBranch('${u.esc(b)}')">${brName(b)}</button>`).join('')}</div>`;
-  const rows = ratRows(all, ratFilter, ratBranch).slice(0, 120); loadNames(rows);
-  const COL = { 1:'var(--bad)', 2:'var(--warn)', 3:'#84cc16', 4:'var(--good)' };
-  const body = rows.map(e=>{ const r = Number(e.r); const ph = e.customerPhone || ''; const nm = nameOf(e); const who = ph ? `<a class="link" href="tel:${u.esc(ph)}" style="font-weight:800">${u.esc(nm && nm !== '—' ? nm : ph)}</a>${nm && nm !== '—' ? ' <span class="tag" style="direction:ltr">' + u.esc(ph) + '</span>' : ''}` : '<span style="color:var(--sub)">مجهول</span>';
-    return `<div class="row" style="cursor:default;flex-wrap:wrap;border-inline-start:3px solid ${COL[r]};padding-inline-start:8px"><span style="font-size:20px">${FACE[r]}</span><div class="n"><b>${who} <span class="pill ${ratSource(e)==='app'?'p-acc':'p-gray'}">${ratSource(e)==='app'?'📱 التطبيق':'🖥️ شاشة الفرع'}</span></b><small>${brName(e.branch||'—')} · ${u.dayName(e.ts||0)} ${u.caiKey(e.ts||0).slice(5)} ${u.hm(e.ts||0)}${e.servedByEmployeeName?' · مع '+u.esc(e.servedByEmployeeName):''}</small>${e.note && String(e.note).trim() ? `<small style="white-space:pre-wrap;color:var(--ink);font-weight:600">💬 ${u.esc(e.note)}</small>` : ''}</div>${e.saleId?`<button class="btn" onclick="O2.reports.invoice('${u.esc(e.saleId)}')">🧾 الفاتورة</button>`:''}</div>`; }).join('');
-  return seg + chips + `<div class="card full"><h3>🔎 مين قيّم <small>آخر 45 يوم · السيّئ الأول — دوس على الاسم تتصل</small></h3>${body || '<div class="empty">مفيش تقييمات في الفلتر ده</div>'}</div>`;
+  const Q = [['today','النهاردة'],['yest','امبارح'],['7','7 أيام'],['30','30 يوم'],['custom','فترة']]; const today = u.bizKey(Date.now());
+  const ctl = `<div class="card full"><div class="seg tabs">${Q.map(([k,t])=>`<button class="${rat.quick===k?'on':''}" onclick="O2.reports.ratQuick('${k}')">${t}</button>`).join('')}</div>${rat.quick==='custom' ? `<div class="rt-d"><label>من<input type="date" value="${rat.from}" max="${today}" onchange="O2.reports.ratDate('from',this.value)"></label><label>إلى<input type="date" value="${rat.to}" max="${today}" onchange="O2.reports.ratDate('to',this.value)"></label></div>` : ''}${branchSel(rat.branch, 'ratBranch', true)}</div>`;
+  const rg = ratRange(); if(!rg) return ctl + `<div class="card full"><div class="empty">اختار تاريخ البداية والنهاية — أقصى فترة ${RAT_MAX_DAYS} يوم</div></div>`;
+  let src = u.D.ratings || []; const old = rg.from < Date.now() - HAVE_DAYS*DAY + 3600000;
+  if(old){ const k = rg.from + '|' + rg.to; if(rat.err) return ctl + `<div class="card full"><b style="color:var(--bad)">تعذر التحميل: ${u.esc(rat.err)}</b></div>`; if(!rat.old[k]){ setTimeout(()=> ratLoadOld(rg), 0); return ctl + `<div class="card full"><h3>⏳ بيجيب تقييمات الفترة</h3><div class="skel"></div></div>`; } src = rat.old[k]; }
+  else if(u.loaded && !u.loaded('ratings')) return ctl + `<div class="card full"><h3>⏳ بيجيب التقييمات</h3><div class="skel"></div></div>`;
+  const all = ratIn(src, rg, rat.branch), sm = ratingsSummary(all); const n = f=> all.filter(e=> ratIs(e, f)).length;
+  // المقارنة: نفس المدة اللي قبلها على طول — بس لو بياناتها محمّلة كلها
+  const pr = { from: rg.from - rg.days*DAY, to: rg.to - rg.days*DAY }; const prev = !old && pr.from >= Date.now() - HAVE_DAYS*DAY ? ratingsSummary(ratIn(src, pr, rat.branch)) : null;
+  const dl = prev && prev.total && sm.total ? +(sm.avg - prev.avg).toFixed(2) : null; const happy = sm.total ? Math.round((sm.dist[3]+sm.dist[4])/sm.total*100) : 0;
+  const COL = { 1:'var(--bad)', 2:'var(--warn)', 3:'#7BA05B', 4:'var(--good)' };
+  const sum = `<div class="card full"><h3>⭐ ملخص الفترة <small>${sm.total} تقييم</small></h3>${sm.total ? `<div class="kpis"><div class="kpi" style="cursor:default"><small>المتوسط من ${RATING_MAX}</small><b>${sm.avg.toFixed(2)}</b></div><div class="kpi" style="cursor:default"><small>راضيين</small><b>${happy}%</b></div><div class="kpi" style="cursor:default"><small>عن الفترة اللي قبلها</small><b style="color:${dl===null?'var(--sub)':dl>=0?'var(--good)':'var(--bad)'}">${dl===null?'—':dl===0?'زي ما هو':(dl>0?'▲ ':'▼ ')+Math.abs(dl).toFixed(2)}</b></div></div><div class="rt-ds">${[4,3,2,1].map(r=>{ const c = sm.dist[r]||0, pct = Math.round(c/sm.total*100); return `<button type="button" class="${rat.filter===String(r)?'on':''}" onclick="O2.reports.ratFilter('${rat.filter===String(r)?'all':r}')"><span>${FACE_T[r]}</span>${bar(pct, COL[r])}<b>${c} <i>${pct}%</i></b></button>`; }).join('')}</div>` : '<div class="empty">مفيش تقييمات في الفترة دي</div>'}</div>`;
+  if(!sm.total) return ctl + sum;
+  const chips = `<div class="seg tabs full">${[['all','الكل'],['notes','💬 تعليقات'],['bad','😠 زعلانين'],['app','📱 التطبيق']].map(([k,t])=>`<button class="${rat.filter===k?'on':''}" onclick="O2.reports.ratFilter('${k}')">${t} ${n(k)}</button>`).join('')}</div>`;
+  const rows = all.filter(e=> ratIs(e, rat.filter)).sort((a,b)=> Number(b.ts) - Number(a.ts)); const each = /^(bad|1|2)$/.test(rat.filter);
+  const days = []; const by = {}; rows.forEach(e=>{ const k = u.bizKey(e.ts); if(!by[k]){ by[k] = { list:[], anon:{1:0,2:0,3:0,4:0}, an:0 }; days.push(k); } if(each || e.customerPhone || e.customerName || hasNote(e) || ratSource(e)==='app') by[k].list.push(e); else { by[k].anon[Number(e.r)]++; by[k].an++; } });
+  let left = 40*rat.more, hidden = 0; const shown = [];
+  const body = days.map(k=>{ const d = by[k]; if(left <= 0){ hidden += d.list.length + d.an; return ''; } const l = d.list.slice(0, left); hidden += d.list.length - l.length; left -= l.length + 1; shown.push(...l);
+    return `<div class="sec">${k===today?'النهاردة':u.dayName(u.caiStamp(...k.split('-').map(Number),12,0))} ${k.slice(8)}/${k.slice(5,7)}</div>${l.map(ratRow).join('')}${d.an ? `<div class="rt-an">🖥️ ${d.an} من شاشة الفرع من غير اسم: ${[4,3,2,1].filter(r=> d.anon[r]).map(r=> FACE[r] + ' ' + d.anon[r]).join(' · ')}</div>` : ''}`; }).join('');
+  loadNames(shown);
+  if(rat.filter === 'notes' || rat.filter === 'all'){ const mx = rows.reduce((m,e)=> hasNote(e) ? Math.max(m, Number(e.ts)) : m, 0); if(mx && !rat.branch && O2.notesSeen) O2.notesSeen(mx); }
+  return ctl + sum + chips + `<div class="card full rt-l">${body || `<div class="empty">مفيش ${rat.filter==='notes'?'تعليقات':'تقييمات'} هنا في الفترة دي</div>`}${hidden ? `<button class="btn" style="width:100%;min-height:44px;margin-top:10px" onclick="O2.reports.ratMore()">اعرض أكتر (${hidden})</button>` : ''}</div>`;
 }
 async function openInvoice(id){
   if(u.windowSales(0).some(s=> s.id===id)){ u.invoiceAny(id); return; }
@@ -247,11 +279,13 @@ async function openInvoice(id){
 }
 
 /* ---------- 🖥️ الشاشة ---------- */
-const TABS = [ ['period','💰 مبيعات فترة'], ['top','🔥 الأكثر مبيعًا'], ['growth','📈 فرص الزيادة'], ['activity','📱 نشاط التطبيق'], ['rated','🔎 مين قيّم'] ];
-function enter(){ if(!per.from) perSetQuick('today'); setTimeout(()=>{ load30(); loadCustomers(); }, 0); }
+const TABS = [ ['period','💰 مبيعات فترة'], ['top','🔥 الأكثر مبيعًا'], ['growth','📈 فرص الزيادة'], ['activity','📱 نشاط التطبيق'], ['rated','⭐ التقييمات'] ];
+const NEED30 = { top:1, growth:1, activity:1 };           // v5: الـ30 يوم فواتير بتتقري لما تتفتح شاشة محتاجاها بس
+function need(){ setTimeout(()=>{ if(NEED30[view]) load30(); if(view === 'activity') loadCustomers(); }, 0); }
+function enter(){ if(!per.from) perSetQuick('today'); if(u.arg() === 'notes'){ view = 'rated'; rat.quick = '7'; rat.filter = 'notes'; rat.branch = ''; } need(); }
 function render(){
-  u.head('📊 التقارير', win.loading ? 'بيقرا ' + WIN + ' يوم… ' + win.progress + '/' + WIN : 'مبيعات · الأكثر مبيعًا · فرص الزيادة · التطبيق · التقييمات');
-  const seg = `<div class="seg full" style="flex-wrap:wrap">${TABS.map(([k,t])=>`<button class="${view===k?'on':''}" onclick="O2.reports.view('${k}')">${t}</button>`).join('')}</div>`;
+  u.head('📊 التقارير', win.loading && NEED30[view] ? 'بيقرا ' + WIN + ' يوم… ' + win.progress + '/' + WIN : 'مبيعات · الأكثر مبيعًا · فرص الزيادة · التطبيق · التقييمات');
+  const seg = `<div class="seg tabs full">${TABS.map(([k,t])=>`<button class="${view===k?'on':''}" onclick="O2.reports.view('${k}')">${t}</button>`).join('')}</div>`;
   if(win.err) return seg + `<div class="card full"><b style="color:var(--bad)">تعذر التحميل: ${u.esc(win.err)}</b></div>`;
   /* 💾 الأيام اللي فاتت بتتعرض من نسخة الجهاز فورًا وبتتراجع مع السيرفر في الخلفية — بنقول ده بصراحة */
   const ds = u.daysState ? u.daysState() : { verifying:0, unverified:0 };
@@ -259,10 +293,11 @@ function render(){
   return seg + note + ({ period:rPeriod, top:rTop, growth:rGrowth, activity:rActivity, rated:rRated }[view] || rPeriod)();
 }
 O2.reports = {
-  view(v){ view = v; u.render(); },
+  view(v){ view = v; need(); u.render(); },
   quick: perSetQuick, from(v){ if(!v) return; per.from = v; per.quick = ''; perLoad(); }, to(v){ if(!v) return; per.to = v; per.quick = ''; perLoad(); }, pBranch(b){ per.branch = b; u.render(); },
   topBranch(b){ topBranch = b; u.render(); }, gxBranch(b){ gxBranch = b; u.render(); },
-  ratFilter(f){ ratFilter = f; u.render(); }, ratBranch(b){ ratBranch = b; u.render(); }, invoice: openInvoice
+  ratFilter(f){ rat.filter = String(f); rat.more = 1; u.render(); }, ratBranch(b){ rat.branch = b; rat.more = 1; u.render(); }, ratMore(){ rat.more++; u.render(); },
+  ratQuick(q){ rat.quick = q; rat.more = 1; rat.err = ''; if(q === 'custom' && !rat.from){ rat.to = u.bizKey(Date.now()); rat.from = u.bizKey(Date.now() - 6*DAY); } u.render(); }, ratDate(k, v){ if(!v) return; rat[k] = v; rat.more = 1; rat.err = ''; u.render(); }, invoice: openInvoice
 };
-O2.register('reports', { icon:'📊', title:'التقارير', desc:'مبيعات أي فترة · الأكثر مبيعًا 30 يوم · فرص الزيادة · نشاط التطبيق · مين قيّم', order:20, tab:'more', enter, render });
+O2.register('reports', { icon:'📊', title:'التقارير', desc:'مبيعات أي فترة · الأكثر مبيعًا 30 يوم · فرص الزيادة · نشاط التطبيق · التقييمات والتعليقات', order:20, tab:'more', enter, render });
 })();

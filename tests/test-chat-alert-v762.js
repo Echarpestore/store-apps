@@ -84,6 +84,6 @@ ok(/window\.ChatAlert\.update\(rows,\s*\{ open: !!CST\.open, activeId: CST\.acti
 });
 ok(/pos-shell-v7(6[2-9]|[7-9]\d)/.test(fs.readFileSync(path.join(ROOT,'pos','sw.js'),'utf8')), 'pos sw v762');
 ok(/store-apps-shell-v6(3[6-9]|[4-9]\d)/.test(fs.readFileSync(path.join(ROOT,'sales','sw.js'),'utf8')), 'sales sw ≥ v636');
-ok(/echarpe-office-v7(5[4-9]|[6-9]\d)/.test(fs.readFileSync(path.join(ROOT,'Office','sw.js'),'utf8')), 'Office sw ≥ v754');
+ok(Number((/echarpe-office-v(\d+)/.exec(require('fs').readFileSync(require('path').join(__dirname, '..', 'Office', 'sw.js'), 'utf8')) || [])[1]) >= 754, 'Office sw ≥ v754');
 console.log(`  ${pass} ناجح · ${fail} فاشل`);
 if(fail) process.exitCode = 1;

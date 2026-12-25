@@ -1153,3 +1153,7 @@ exports.friendRef = require("./friendRef").friendRef;
 // 💬 رسالة عميلة → إشعار Office (24-12-2026). النشر:
 //    firebase deploy --only functions:onCustomerChatMessage
 exports.onCustomerChatMessage = require("./chatPush").onCustomerChatMessage;
+
+// ⭐ تعليق عميلة على الزيارة → إشعار Office (25-12-2026). النشر:
+//    firebase deploy --only functions:onCustomerRatingNote
+exports.onCustomerRatingNote = require("./ratingPush").onCustomerRatingNote;

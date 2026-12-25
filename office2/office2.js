@@ -213,7 +213,7 @@ function boot(){
     sales('pms', S().where('createdAtMs', '>=', from).where('createdAtMs', '<', mid)); sales('psrv', S().where('createdAt', '>=', T(from)).where('createdAt', '<', T(mid)));
     started = true; if(H.shifts) H.shifts.start(); if(H.points) H.points.start();
     watch('sales_breaks', 'startTs', now - 20*3600000, 'breaks');
-    watch('entries', 'ts', since, 'ratings');
+    watch('entries', 'ts', since, 'ratings', onRatings);
     watch('sales_leave_requests', 'ts', paySince, 'leaves');
     watch('sales_bonus_week', 'ts', now - 120*DAY, 'bonus');
     watch('sales_time_credit', 'ts', paySince, 'credits');
@@ -374,6 +374,8 @@ function renderNow(){
     const fn = { today: rToday, staff: rStaff, emp: rEmp, inbox: rInbox, money: rMoney, more: rMore, branch: rBranch, activity: rActivity }[screenName] || (MODS[screenName] ? ()=> MODS[screenName].render(screenArg) : rToday);
     el.innerHTML = fn();
   }catch(e){ console.error(e); el.innerHTML = '<div class="card"><b>حصل خطأ في العرض</b><div class="hint">' + esc(e.message) + '</div></div>'; }
+  // التبويبات اللي بتتسحب: المفتوح يفضل ظاهر بعد كل رسمة
+  el.querySelectorAll('.seg.tabs').forEach(t=>{ const o = t.querySelector('.on'); if(o && t.scrollWidth > t.clientWidth){ const a = o.getBoundingClientRect(), c = t.getBoundingClientRect(); t.scrollLeft += (a.left + a.width/2) - (c.left + c.width/2); } });
   const n = inboxItems().length; const b = document.getElementById('inboxN'); b.style.display = n ? '' : 'none'; b.textContent = n;
 }
 
@@ -383,8 +385,20 @@ function lateList(){
   activeEmps().forEach(e=>{ const al = TimeBank.lateAlerts(D.shifts.filter(x=> x.employeeId===e.id), timeCfg(e.branch), now); if(al.length) out.push({ e, count: al[0].count, avgMin: al[0].avgMin }); });
   return out.sort((x,y)=> y.count - x.count || y.avgMin - x.avgMin);
 }
+/* 💬 v27 (25-12) — تعليق عميلة على زيارتها: كان بيتسجل من غير ما حد يعرف. سطر على الرئيسية لحد ما يتقري + تنبيه لو Office مفتوح
+   (وهو مقفول: دالة السيرفر onCustomerRatingNote). «اتقري» = فتح التعليقات، ومحفوظ على الجهاز. */
+const hasNote = (e)=> !!(e && e.note && String(e.note).trim());
+let _seenMem = 0; function notesSeenAt(){ let v = 0; try{ v = Number(localStorage.getItem('o2_notes_seen')) || 0; }catch(e){} return Math.max(v, _seenMem, Date.now() - 7*DAY); }
+const notesSeen = (ts)=>{ if(ts <= notesSeenAt()) return; _seenMem = ts; try{ localStorage.setItem('o2_notes_seen', String(ts)); }catch(e){} };
+function newNotes(){ const s = notesSeenAt(); return D.ratings.filter(e=> hasNote(e) && Number(e.ts) > s).sort((a,b)=> b.ts - a.ts); }
+let _noteIds = null;
+function onRatings(){
+  const ids = new Set(D.ratings.filter(hasNote).map(e=> e.id)); const first = !_noteIds || !LD.done.ratings; const fresh = first ? [] : D.ratings.filter(e=> hasNote(e) && !_noteIds.has(e.id));
+  _noteIds = ids; if(fresh.length){ const e = fresh.sort((a,b)=> b.ts - a.ts)[0]; toast('💬 تعليق جديد من عميلة: ' + String(e.note).trim().slice(0, 60)); }
+}
 function alerts(){
   const out = []; const now = Date.now();
+  const nn = newNotes(); if(nn.length) out.push({ k: nn.some(e=> Number(e.r) <= 2) ? 'bad' : 'w', t:`💬 <b>${nn.length === 1 ? 'تعليق جديد' : nn.length + ' تعليقات جديدة'}</b> من العملاء: «${esc(String(nn[0].note).trim().slice(0, 70))}»`, go:()=> go('reports', 'notes') });
   const late = lateList();
   if(late.length === 1) out.push({ k:'bad', t:`⏰ <b>${esc(late[0].e.name)}</b> اتأخرت ${late[0].count} مرات في 14 يوم (متوسط ${late[0].avgMin} د)`, go:()=>go('emp', late[0].e.id) });
   else if(late.length) out.push({ k:'bad', t:`⏰ <b>${late.length} موظفين</b> بيتأخروا كتير في آخر 14 يوم`, go: lateSheet });
@@ -931,11 +945,12 @@ function rMore(){
     <div id="allEmpty" class="all-empty">مفيش نتيجة</div>
     <div class="card">
     ${bioSupported() && gateHash ? (bioRec() ? `<div class="row" onclick="O2.bioForget()"><div class="n"><b>👆 الدخول بالبصمة / Face ID</b><small>مفعّل على الجهاز ده — دوس عشان تشيله</small></div><span class="pill p-good">مفعّل</span></div>` : `<div class="row" onclick="O2.bioEnroll()"><div class="n"><b>👆 الدخول بالبصمة / Face ID</b><small>بدل ما تكتب الكود كل مرة — على الجهاز ده بس</small></div><span class="pill p-acc">فعّل ›</span></div>`) : ''}
-    <div class="row" onclick="O2.pushOn()"><div class="n"><b>🔔 إشعارات الموبايل</b><small>رسايل العملاء وطلبات الموظفين — حتى والبرنامج مقفول</small></div><span class="pill ${pushToken() ? 'p-good">مفعّل' : 'p-gray">فعّل ›'}</span></div>
+    <div class="row" onclick="O2.pushOn()"><div class="n"><b>🔔 إشعارات الموبايل</b><small>رسايل العملاء وتعليقاتهم وطلبات الموظفين — حتى والبرنامج مقفول</small></div><span class="pill ${pushToken() ? 'p-good">مفعّل' : 'p-gray">فعّل ›'}</span></div>
     <div class="row" onclick="O2.oldOffice()"><div class="n"><b>🗂️ Office القديم</b><small>الشاشة القديمة زي ما هي — لو احتجت حاجة لسه مش هنا</small></div><span class="pill p-gray">افتح ›</span></div>
     <div class="row" onclick="O2.logout()"><div class="n"><b>🚪 خروج</b></div></div></div>
     <div class="hint">Office · v9 · البيانات من نفس القاعدة — أي تعديل هنا بيظهر في sales وOffice فورًا</div>`;
 }
 // 🧰 أدوات مشتركة للموديولات (m-*.js) — نفس الدوال اللي الشاشات الأساسية بتستخدمها
-O2.u = { db, auth, D, DAY, GLOW, esc, n0, hm, hm2min, caiParts, caiKey, caiStamp, caiDayStart, sellerOf, bizDayStart, bizKey, bizRange, bizHour: ()=> BIZ_HOUR, saleNet, gcSoldOf, renderNow, caiMonthRange, caiDow, dayName, AR_DAYS, SHIFT_AR, PAY_AR, sheet, closeSheet, toast, render, head, branches, activeEmps, empById, salesCfg, timeCfg, shiftDefs, brandOf, isSetup, loadDay, daysState, dayCache, daySales, saleMs, sumTotal, payBreak, paymentSummaryHtml, topItems, windowSales, invoiceAny, invoiceSheet, siteOf, SH_SITES, openShift, onBreak, go, screen: ()=> screenName, arg: ()=> screenArg };
+O2.u = { db, auth, D, DAY, GLOW, esc, n0, hm, hm2min, caiParts, caiKey, caiStamp, caiDayStart, sellerOf, bizDayStart, bizKey, bizRange, bizHour: ()=> BIZ_HOUR, saleNet, gcSoldOf, renderNow, caiMonthRange, caiDow, dayName, AR_DAYS, SHIFT_AR, PAY_AR, sheet, closeSheet, toast, render, head, branches, activeEmps, empById, salesCfg, timeCfg, shiftDefs, brandOf, isSetup, loadDay, daysState, dayCache, daySales, saleMs, sumTotal, payBreak, paymentSummaryHtml, topItems, windowSales, invoiceAny, invoiceSheet, siteOf, SH_SITES, openShift, onBreak, go, screen: ()=> screenName, arg: ()=> screenArg, loaded: (k)=> !!LD.done[k] };
+O2.notesSeen = notesSeen;
 })();

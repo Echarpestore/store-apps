@@ -63,7 +63,7 @@ if(process.env.O2_REPORTS_CHILD){
       await pg.call(()=> O2.reports.view('growth'), 300); await pg.call(()=> O2.reports.gxBranch('echarpe El Rehab'), 300); out.growth = await pg.text();
       await pg.call(()=> O2.reports.gxBranch('Glow'), 300); out.growthGlow = await pg.text();
       await pg.call(()=> O2.reports.view('activity'), 300); out.act = await pg.text();
-      await pg.call(()=> O2.reports.view('rated'), 500); out.rated = await pg.text();
+      await pg.call(()=>{ O2.reports.view('rated'); O2.reports.ratQuick('30'); O2.reports.ratFilter('bad'); }, 500); out.rated = await pg.text();
       await pg.call(()=> O2.reports.ratBranch('Glow'), 200); out.ratedGlow = await pg.text();
       await pg.call(()=> O2.reports.ratFilter('all'), 200); out.ratedGlowAll = await pg.text();
       await pg.call(()=> O2.reports.ratBranch(''), 200); await pg.call(()=> O2.reports.ratFilter('notes'), 200); out.ratedNotes = await pg.text();
@@ -128,12 +128,12 @@ else {
   assert(/10\/10[\s\S]*1 تحميل/.test(a) && /10\/09[\s\S]*1 تحميل/.test(a), 'أعمدة يوم بيوم بالعدد');
   // 🔎 مين قيّم
   const r = out.rated || '';
-  assert(/😠 محتاج متابعة 2[\s\S]*💬 كتبوا كلام 1[\s\S]*📱 التطبيق 2[\s\S]*🖥️ شاشة الفرع 2[\s\S]*الكل 4/.test(r), 'عدّادات الفلاتر: 2 سيّئ · 1 بكلام · 2 تطبيق · 2 كشك · الكل 4 (الـ5 مستبعد)');
-  assert(/😠[\s\S]*منى علي[\s\S]*01011111111[\s\S]*📱 التطبيق[\s\S]*El Rehab · السبت 10-10 12:35 · مع هاجر[\s\S]*💬 الخدمة بطيئة جدًا[\s\S]*🧾 الفاتورة/.test(r), '⭐ التقييم السيّئ بالاسم من pos_test_customers (المستند = الرقم) والنوت والبياعة وزرار الفاتورة');
-  assert(/🙁[\s\S]*01044444444/.test(r), 'رقم من غير عميل مسجّل بيظهر بالرقم');
-  assert(!/مجهول/.test(r), 'سلبي: فلتر «محتاج متابعة» مش بيعرض الكشك الكويس');
-  assert(/مفيش تقييمات في الفلتر ده/.test(out.ratedGlow||''), 'فرع Glow مفيهوش تقييمات سيّئة');
-  assert(/مجهول[\s\S]*🖥️ شاشة الفرع[\s\S]*Glow · الجمعة 10-09/.test(out.ratedGlowAll||'') && !/منى علي/.test(out.ratedGlowAll||''), 'Glow · الكل: تقييم الكشك مجهول — من غير تقييمات El Rehab');
+  assert(/الكل 4[\s\S]*💬 تعليقات 1[\s\S]*😠 زعلانين 2[\s\S]*📱 التطبيق 2/.test(r), 'عدّادات الفلاتر: الكل 4 · 1 بكلام · 2 زعلانين · 2 تطبيق (الـ5 مستبعد)');
+  assert(/😠[\s\S]*منى علي[\s\S]*الخدمة بطيئة جدًا[\s\S]*El Rehab · التطبيق · مع هاجر[\s\S]*🧾 الفاتورة/.test(r), '⭐ التقييم السيّئ بالاسم من pos_test_customers (المستند = الرقم) والنوت والبياعة وزرار الفاتورة');
+  assert(/01044444444/.test(r), 'رقم من غير عميل مسجّل بيظهر بالرقم');
+  assert(!/من غير اسم/.test(r), 'سلبي: فلتر «زعلانين» مش بيعرض الكشك الكويس');
+  assert(/مفيش تقييمات هنا/.test(out.ratedGlow||''), 'فرع Glow مفيهوش تقييمات سيّئة');
+  assert(/1 من شاشة الفرع من غير اسم/.test(out.ratedGlowAll||'') && !/منى علي/.test(out.ratedGlowAll||''), 'Glow · الكل: تقييم الكشك من غير اسم — من غير تقييمات El Rehab');
   assert(/منى علي/.test(out.ratedNotes||'') && !/01044444444/.test(out.ratedNotes||''), 'فلتر «كتبوا كلام»');
   assert(/فاتورة #5801[\s\S]*طرحة شيفون[\s\S]*بيجامة قطن[\s\S]*1,000/.test(out.inv||''), 'زرار الفاتورة بيفتح فاتورة التقييم بأصنافها');
   assertEq(out.invGhost, 'none', 'سلبي: فاتورة مش موجودة مبتفتحش شيت');
