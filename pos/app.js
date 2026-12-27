@@ -1257,7 +1257,7 @@ function doPrintLabels(jobs, opts){
     // v760: بترجّع الـPromise — مهمة الليبلات الجاية من موبايل Sales محتاجة تعرف اتطبعت ولا لأ
     return window.posShell.printLabel({ printer: shellCfg.labelPrinter, widthMm: w, heightMm: h, html: `<style>@page{size:${w}mm ${h}mm; margin:0;} body{margin:0;} *{-webkit-print-color-adjust:exact; print-color-adjust:exact; text-rendering:geometricPrecision;}</style>`+finalHTML })
       .then(()=>{ showToast((opts.remote ? '🏷️ اتطبع '+total+' ليبل جاي من موبايل Sales' : 'اتبعت '+total+' ليبل للطابعة 🏷️')); return total; })
-      .catch(e=>{ showToast('فشل طباعة الليبل: '+e.message, 'err'); if(opts.remote) throw e; });
+      .catch(e=>{ showToast('فشل طباعة الليبل: '+e.message, 'err'); if(typeof pdOnPrintFail === 'function') pdOnPrintFail(); if(opts.remote) throw e; });
   }else if(opts.remote){
     // مهمة من الموبايل: مفيش حد قدام الجهاز يدوس «طباعة» في نافذة — نرجّع السبب بدل ما نفتح نافذة
     return Promise.reject(new Error(typeof window.posShell !== 'undefined'
@@ -1265,7 +1265,7 @@ function doPrintLabels(jobs, opts){
       : 'POS الفرع مفتوح من المتصفح مش من برنامج الويندوز'));
   }else if(typeof window.posShell !== 'undefined'){
     // جوه برنامج الويندوز من غير طابعة متختارة → رسالة واضحة بدل الفشل الصامت
-    showToast('🏷️ مفيش طابعة ليبل متختارة على الجهاز ده — افتح محرر تصميم الفاتورة، وتحت خالص اختار طابعة الليبل ودوس «حفظ طابعات الجهاز ده»', 'err');
+    showToast('🏷️ طابعة الليبل مش متظبطة — دوس الزرار الأحمر تحت', 'err'); if(typeof pdOnPrintFail === 'function') pdOnPrintFail();
   }else{
     const wdw = window.open('', '_blank', 'width=420,height=560');
     wdw.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><style>@page{size:${w}mm ${h}mm; margin:0;} body{margin:0;} *{-webkit-print-color-adjust:exact; print-color-adjust:exact; text-rendering:geometricPrecision;}</style></head><body>${finalHTML}<script>window.print(); setTimeout(()=>window.close(), 500);<\/script></body></html>`);
@@ -1326,8 +1326,12 @@ function _deviceKey(){
 window._printerCfgCache = window._printerCfgCache || null;
 // قراءة موحّدة: المحلي الأول، وإلا الكاش اللي جه من السيرفر
 function getPrinterCfg(){
-  try{ const l = localStorage.getItem('pos_printers'); if(l) return JSON.parse(l); }catch(e){}
-  return window._printerCfgCache || {};
+  let c = null;
+  try{ const l = localStorage.getItem('pos_printers'); if(l) c = JSON.parse(l); }catch(e){}
+  c = c || window._printerCfgCache || {};
+  // 🩺 v801: الفاتورة مبتروحش لطابعة الليبل أبدًا (كانت بتطلّع ليبلات فاضية كتير)
+  if(c.invoicePrinter && typeof pdIsZebra === 'function' && pdIsZebra(c.invoicePrinter)) c = Object.assign({}, c, { invoicePrinter: '' });
+  return c;
 }
 // تحميل إعدادات الطابعة من السيرفر لو المحلي فاضي (الجهاز مسح بياناته)
 async function loadPrinterCfgFromServer(){
@@ -1349,11 +1353,9 @@ function savePrinterPickers(){
     labelPrinter: document.getElementById('labelPrinter').value,
     drawerPrinter: document.getElementById('drawerPrinter').value
   };
-  try{ localStorage.setItem('pos_printers', JSON.stringify(cfg)); }catch(e){}
-  window._printerCfgCache = cfg;
+  if(pdIsZebra(cfg.invoicePrinter)){ showToast('دي طابعة ليبل — الفواتير مينفعش تطلع عليها', 'err'); return; }
+  pdSave(cfg);   // الجهاز + السيرفر بالجهاز + السيرفر بالفرع (عشان ترجع لو بيانات الجهاز اتمسحت)
   showToast('اتحفظت طابعات الجهاز ✅');
-  // نحفظها على السيرفر كمان (مربوطة بالجهاز) — عشان لو الجهاز مسح بياناته، ترجع لوحدها
-  try{ db.collection(TEST_SETTINGS).doc('printers_'+_deviceKey()).set(cfg).catch(()=>{}); }catch(e){}
 }
 function testCashDrawer(){
   if(typeof hasPerm === 'function' && !hasPerm('canOpenDrawer')){ showToast('فتح الدرج للمشرف/المدير بس', 'err'); return; }
@@ -1573,7 +1575,7 @@ function _printBuiltReceipt(data, payments){
   if(inShell){
     if(!shellCfg || !shellCfg.invoicePrinter){
       // مفيش طابعة متختارة → مانعملش window.print (بتقعد تطبع) — نقول للكاشير يظبطها
-      showToast('🖨️ اختار طابعة الفواتير الأول: من تصميم الفاتورة تحت خالص → اختار الطابعة ودوس «حفظ طابعات الجهاز»', 'err');
+      showToast('🖨️ طابعة الفواتير مش متظبطة — دوس الزرار الأحمر تحت', 'err'); if(typeof pdOnPrintFail === 'function') pdOnPrintFail();
       return;
     }
     const drawerTarget = hasCash ? (shellCfg.drawerPrinter || shellCfg.invoicePrinter) : null;
@@ -1595,12 +1597,12 @@ function _printBuiltReceipt(data, payments){
       openDrawer: _drawerViaPrint,
       openCashDrawer: _drawerViaPrint,
       cashDrawer: !!_drawerViaPrint
-    }).catch(e=> { console.warn('silent print failed', e); showToast('تعذر الطباعة الصامتة: '+e.message, 'err'); })
+    }).catch(e=> { console.warn('silent print failed', e); if(typeof pdOnPrintFail === 'function') pdOnPrintFail(); showToast('تعذر الطباعة الصامتة: '+e.message, 'err'); })
       // 🔴 الطباعة الصامتة بتشغّل عملية طباعة/درج بره المتصفح، وويندوز
       //    ساعات مبيرجّعش التركيز للبرنامج بعدها. كل مسارات الطباعة التانية
       //    في النظام بتنادي reclaimWindowFocus — **إيصال البيع كان الوحيد
       //    اللي مش بيناديها**. وده بالظبط «بيحصل بعد عملية البيع، مش دايمًا».
-      .then(function(){ if(typeof reclaimWindowFocus === 'function') reclaimWindowFocus(700); });
+      .then(function(res){ if(res && res.error && typeof pdOnPrintFail === 'function') pdOnPrintFail(); if(typeof reclaimWindowFocus === 'function') reclaimWindowFocus(700); });
     if(_preopened) window._cashDrawerPreopenedInvoiceCode = '';
     return;
   }
@@ -1837,6 +1839,8 @@ function _printGenericJob(job){
   if(shellCfg && shellCfg.invoicePrinter){
     return window.posShell.printReceipt({ printer: shellCfg.invoicePrinter, paperWidth: c.paperWidth||'80', html: holder.outerHTML, openDrawer: null });
   }
+  // جوه برنامج الويندوز من غير طابعة: منطبعش على الافتراضية (ممكن تبقى Zebra) — الإيصال يفضل مستني
+  if(shellCfg){ if(typeof pdOnPrintFail === 'function') pdOnPrintFail(); return Promise.reject(new Error('مفيش طابعة فواتير متختارة')); }
   window.print();
   if(typeof reclaimWindowFocus === 'function') reclaimWindowFocus(500);
   return Promise.resolve();
