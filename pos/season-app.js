@@ -64,7 +64,7 @@ function homeHtml(c){
   ensureCss();
   var num = '', title = '', sub = '', cls = 'season-card', icon = '🌙';
   if(s.kind === 'before'){
-    num = s.days; title = 'باقي ' + dayWord(s.days) + ' على رمضان'; sub = 'جهّزي طرح رمضان والعيد من دلوقتي 🤍';
+    num = s.days; title = 'باقي ' + dayWord(s.days) + ' على رمضان'; sub = '';
   } else if(s.kind === 'first'){
     title = 'رمضان كريم — أول يوم رمضان'; sub = 'كل سنة وانتِ طيبة 🤍 · باقي ' + dayWord(s.days) + ' على العيد';
   } else if(s.kind === 'ramadan'){
@@ -74,7 +74,7 @@ function homeHtml(c){
   }
   return '<div class="' + cls + '" role="note">'
     + (num !== '' ? '<span class="sc-num">' + num + '</span>' : '<span class="sc-moon">' + icon + '</span>')
-    + '<span class="sc-txt"><b>' + title + '</b><small>' + sub + '</small></span>'
+    + '<span class="sc-txt"><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>'
     + (num !== '' ? '<span class="sc-moon">' + icon + '</span>' : '')
     + '</div>';
 }
@@ -102,7 +102,7 @@ function applyTheme(c){
 function railTitle(c, def){
   if(!themeOn(c)) return def;
   var k = state(Date.now(), c).kind;
-  return k === 'before' ? 'جهّزي طرح رمضان 🌙' : k === 'eid' ? 'طرح العيد ✨' : 'اختاري طرحة العيد 🌙';
+  return k === 'before' ? def : k === 'eid' ? 'طرح العيد ✨' : 'اختاري طرحة العيد 🌙';
 }
 var api = { homeHtml: homeHtml, state: state, themeOn: themeOn, applyTheme: applyTheme, railTitle: railTitle, DEF: DEF };
 if(typeof module !== 'undefined' && module.exports) module.exports = api;

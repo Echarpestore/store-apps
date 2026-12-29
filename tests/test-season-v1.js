@@ -27,3 +27,4 @@ t('الثيم شغال لما يتفعّل جوه الموسم', S.themeOn({ the
 t('🔴 الثيم مبيشتغلش بعد الموسم حتى لو مفعّل', S.themeOn({ theme: true }, at('2027-04-01T12:00:00Z')) === false);
 t('🔴 الثيم مبيشتغلش قبل الموسم بأكتر من 60 يوم', S.themeOn({ theme: true }, at('2026-10-01T12:00:00Z')) === false);
 t('🔴 theme:"true" نص مش تفعيل', S.themeOn({ theme: 'true' }, T0) === false);
+t('قبل رمضان: الكارت من غير «جهّزي»، والعنوان زي ما هو', (() => { const o = Date.now; Date.now = () => T0; const h = S.homeHtml({}); const r = S.railTitle({ theme: true }, 'من المجموعة'); Date.now = o; return h.includes('باقي 41 يوم على رمضان') && !h.includes('جهّزي') && !h.includes('<small>') && r === 'من المجموعة'; })());
