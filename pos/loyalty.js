@@ -67,12 +67,13 @@ async function renderLoyaltyScreen(){
   await loadLoyaltyRedemptionConfig();
   const c = loyaltyRedemptionConfig;
   // إعدادات مكافأة الترحيب (لكل براند)
-  let w = {}; let _socRaw = {};
+  let w = {}; let _socRaw = {}; let _seasonRaw = {};
   try{
     const d = await db.collection(TEST_SETTINGS).doc('loyalty').get();
     const dd = d.exists ? d.data() : {};
     w = dd.welcome || {};
     _socRaw = dd.social || {};
+    _seasonRaw = dd.season || {};
   }catch(e){}
   _socState = { echarpe: _socInitBrand(_socRaw.echarpe), glow: _socInitBrand(_socRaw.glow) };
   const we = w.echarpe || {}; const wg = w.glow || {};
@@ -141,6 +142,22 @@ async function renderLoyaltyScreen(){
         <input id="soc_${brand}_sup" value="${String(sc.support||'').replace(/"/g,'&quot;')}" placeholder="واتساب خدمة العملاء — الزر الأخضر فوق في التطبيق (اختياري)" style="padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); direction:ltr; text-align:center;">
       </div>
     </div>`; };
+  // 🌙 موسم رمضان والعيد — العدّاد بيظهر لوحده؛ الثيم بزرار. التواريخ فلكية وتتعدّل لو الرؤية غيّرتها.
+  const _sd = (typeof Season !== 'undefined') ? Season.DEF : { ramadan:'2027-02-08', eid:'2027-03-10' };
+  const _sv = (k) => /^\d{4}-\d{2}-\d{2}$/.test(_seasonRaw[k] || '') ? _seasonRaw[k] : _sd[k];
+  const seasonCard = `
+    <div style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px;">
+      <div style="font-weight:800; margin-bottom:4px;">🌙 موسم رمضان والعيد — إيشارب وGlow</div>
+      <p style="color:var(--muted); font-size:12px; margin:0 0 10px;">عدّاد «باقي كام يوم على رمضان / العيد» بيظهر لوحده في الرئيسية من قبل رمضان بـ 60 يوم لحد تالت يوم العيد. الثيم (فوانيس وهلال فوق) بيشتغل في نفس الفترة بس لما تفعّله.</p>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:800; margin-bottom:10px; cursor:pointer;">
+        <input id="season_theme" type="checkbox" ${_seasonRaw.theme===true?'checked':''} style="width:20px;height:20px;"> ثيم رمضان في تطبيق العميلة
+      </label>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13.5px;">
+        <span>أول رمضان:</span><input id="season_ramadan" type="date" value="${_sv('ramadan')}" style="padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text);">
+        <span>أول يوم العيد:</span><input id="season_eid" type="date" value="${_sv('eid')}" style="padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text);">
+      </div>
+      <p style="color:var(--muted); font-size:11.5px; margin:8px 0 0;">💡 التواريخ دي بالحساب الفلكي — لو الرؤية غيّرتها يوم، غيّرها هنا واحفظ.</p>
+    </div>`;
   // 🏅 TIERS-v1 — مستويات العميلة (مخفية لحد ما المالك يفعّلها)
   const _tc = (typeof Tiers !== 'undefined') ? Tiers.cfgOf(loyaltyRedemptionConfig.tiers) : null;
   const tiersCard = !_tc ? '' : `
@@ -167,6 +184,7 @@ async function renderLoyaltyScreen(){
       <div id="tiersBfResult" style="margin-top:8px; font-size:12.5px;"></div>
     </div>`;
   document.getElementById('loyaltyScreenWrap').innerHTML = `
+    ${seasonCard}
     ${tiersCard}
     <div style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px;">
       <div style="font-weight:800; margin-bottom:4px;">💰 معدل كسب النقط</div>
@@ -256,6 +274,12 @@ async function saveLoyaltyConfig(){
     whatsapp: _socCleanWa(_socState[brand].whatsapp)
   });
   config.social = { echarpe: readSocial('echarpe'), glow: readSocial('glow') };
+  // 🌙 موسم رمضان والعيد
+  if(document.getElementById('season_theme')){
+    const sr = document.getElementById('season_ramadan').value, se = document.getElementById('season_eid').value;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(sr) || !/^\d{4}-\d{2}-\d{2}$/.test(se) || se <= sr){ showToast('تاريخ العيد لازم يكون بعد أول رمضان', 'err'); return; }
+    config.season = { theme: document.getElementById('season_theme').checked, ramadan: sr, eid: se };
+  }
   // 🏅 TIERS-v1
   if(typeof Tiers !== 'undefined' && document.getElementById('tiers_on')){
     const readPerks = (t) => Array.from(document.querySelectorAll('#tiersPerksEditor .tp-row[data-tier="'+t+'"]')).map(r => ({
