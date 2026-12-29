@@ -2088,7 +2088,7 @@ async function refreshCustomerInfo(){
       setCustState('found', d.name || '', phone);
       refreshCustomerActionUI();
       const rp = document.getElementById('resetPinRow');
-      if(rp) rp.style.display = (d.loyaltyPin && hasPerm('canResetCustomerPin')) ? 'block' : 'none';   // بيان لو العميل حاطط رقم + الموظف عنده صلاحية
+      if(rp) rp.style.display = ((d.loyaltyPin || d.loyaltyPinHash) && hasPerm('canResetCustomerPin')) ? 'block' : 'none';   // بيان لو العميل حاطط رقم + الموظف عنده صلاحية
     }else{
       // 🟠 الرقم مش مسجّل → خانة الاسم بتفتح والمؤشر بينط فيها لوحده
       _custMatchedPhone = '';
@@ -2144,7 +2144,9 @@ async function resetLoyaltyPin(){
   if(!phone){ showToast('اكتب رقم العميل الأول', 'err'); return; }
   if(!(await posConfirm('مسح الرقم السري للعميل ' + phone + '؟\nهيحدد واحد جديد أول ما يفتح التطبيق.', { icon:'🔑', danger:true, okText:'أيوه، امسح' }))) return;
   try{
-    await db.collection(TEST_CUSTOMERS).doc(phone).set({ loyaltyPin: null }, { merge:true });
+    // 🔴 v803: السيرفر (LOYALTY-AUTH) بيقارن بالهاش مش بـloyaltyPin. مسح loyaltyPin لوحده كان بيسيب الهاش،
+    //    فالتطبيق يفضل يطلب الرقم القديم وزرار المسح نفسه يختفي. لازم الأربعة يتمسحوا مع بعض.
+    await db.collection(TEST_CUSTOMERS).doc(phone).set({ loyaltyPin: null, loyaltyPinHash: null, loyaltyPinSalt: null, loyaltyPinAt: null }, { merge:true });
     const rp = document.getElementById('resetPinRow'); if(rp) rp.style.display = 'none';
     showToast('اتمسح الرقم السري ✅ العميل هيحدد واحد جديد');
   }catch(e){ showToast('حصل خطأ: ' + e.message, 'err'); }
