@@ -36,6 +36,7 @@ if(!window.gapi) window.gapi = { iframes: { Iframe: function(){}, getContext: fu
 <script src="../pos/color-match-core.js?v=1"></script>
 <script src="../pos/color-match-app.js?v=2"></script>
 <script src="../pos/friend-ref-app.js?v=1"></script>
+<script src="../pos/season-app.js?v=2"></script>
 <script src="../pos/fav-app.js?v=1"></script>
 <!-- 🌐 محرك اللغتين — مشترك مع Glow. لازم **قبل** أي رسم عشان
      الشاشة متبدأش عربي وتقلب قدام العميلة (ومضة اللغة). -->
@@ -2459,7 +2460,7 @@ function homeShopHtml(){
       }).join('')
     : [0, 1, 2].map(function(){ return '<span class="hr-card hr-sk"><span class="hr-img"></span><i></i><i></i></span>'; }).join('');
   return '<section class="home-shop">'
-    + '<div class="hs-head"><div><span class="hs-kick">ECHARPE · THE COLLECTION</span><h3>من المجموعة</h3></div>'
+    + '<div class="hs-head"><div><span class="hs-kick">ECHARPE · THE COLLECTION</span><h3>' + esc(window.Season ? Season.railTitle(seasonCfg(), 'من المجموعة') : 'من المجموعة') + '</h3></div>'
     + '<button class="hs-all" onclick="switchTab(\'shop\')">شوفي الكل</button></div>'
     + '<div class="hr-rail">' + cards + '</div>'
     + '<button class="hs-cta" onclick="switchTab(\'shop\')"><span>تصفّحي المجموعة كلها</span>'
@@ -2525,6 +2526,7 @@ function renderCard(){
     '<div class="mx-redeem'+((mxWasOpen || (currentCustomer.pendingRedeem && currentCustomer.pendingRedeem.points>0)) ? ' open' : '')+'" id="mxRedeem"><div>'+
       redeemBlockHtml()+
     '</div></div>'+
+    seasonHtml()+
     wfBannerHtml()+
     tiersSectionHtml()+
     cmHomeHtml()+
@@ -2580,6 +2582,9 @@ function favReady(){
   return true;
 }
 var _frInit = false;
+/* 🌙 عدّاد رمضان والعيد — pos/season-app.js (التواريخ تتظبط من loyaltyCfg.season) */
+function seasonCfg(){ return (typeof loyaltyCfg !== 'undefined' && loyaltyCfg && loyaltyCfg.season) || null; }
+function seasonHtml(){ try{ if(!window.Season) return ''; Season.applyTheme(seasonCfg()); return Season.homeHtml(seasonCfg()); }catch(e){ return ''; } }
 function frHomeHtml(){
   if(!window.FriendRef || !currentCustomer) return '';
   if(!_frInit){ _frInit = true; FriendRef.init({ brand: CATALOG_BRAND, brandName: 'إيشارب', appUrl: 'https://www.echarpe.store/loyalty/',
