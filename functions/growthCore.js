@@ -9,7 +9,8 @@
    • أول فاتورة شراء حقيقية للصاحبة في نفس البراند وبالحد الأدنى ← الاتنين ياخدوا نقط.
      (النقط من السيرفر بس — نفس طريقة هدية الترحيب. مفيش نقط من غير شراء فعلي.)
    • الإعدادات من شاشة برنامج الولاء في الكاشير: welcome[brand].friendOn / friendPts /
-     friendNewPts / friendMin — مقفولة لحد ما المالك يفتحها.
+     friendNewPts / friendMin / friendUnit / friendDays — مقفولة لحد ما المالك يفتحها.
+   • الهدية نقط أو رصيد بالجنيه (قرار المالك 30-12-2026: 50 ج.م للاتنين · صالح 60 يوم · حد أدنى 500).
 
    تذكير السلة:
    • العميلة حطّت حاجة في السلة ومكمّلتش ← إشعار واحد بعد ساعتين على الأقل،
@@ -20,6 +21,7 @@
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // من غير O/0/I/1/L عشان ميتلخبطوش
 const CODE_LEN = 6;
 const POINTS_FIELDS = { echarpe: 'points', glow: 'points_glow' };
+const CREDIT_FIELDS = { echarpe: 'credit', glow: 'credit_glow' };   // = creditFieldOf في giftCredit.js (الرصيد لكل براند)
 const REF_MAX_PER_30D = 30;            // حد أقصى لدعوات عميلة واحدة في ٣٠ يوم (حماية من التلاعب)
 const REF_PENDING_DAYS = 90;           // الدعوة اللي ماتحوّلتش لشراء في ٩٠ يوم بتنتهي
 
@@ -35,11 +37,25 @@ function normCode(raw){
   return s;
 }
 
+/* الهدية: نقط (friendUnit ناقص أو 'points') أو رصيد بالجنيه (friendUnit = 'credit').
+   الأرقام نفسها في friendPts / friendNewPts — بالجنيه لو رصيد. الرصيد صالح friendDays يوم (افتراضي 60). */
+const CREDIT_DAYS_DEFAULT = 60;
 function friendCfg(loyaltyDoc, brand){
   const w = ((loyaltyDoc || {}).welcome || {})[brand] || {};
+  const unit = w.friendUnit === 'credit' ? 'credit' : 'points';
   const inviter = Math.max(0, Math.round(Number(w.friendPts) || 0));
   const friend = Math.max(0, Math.round(Number(w.friendNewPts) || 0));
-  return { on: w.friendOn === true && (inviter > 0 || friend > 0), inviter, friend, min: Math.max(0, Number(w.friendMin) || 0) };
+  const days = Math.max(1, Math.min(365, Math.round(Number(w.friendDays) || CREDIT_DAYS_DEFAULT)));
+  return { on: w.friendOn === true && (inviter > 0 || friend > 0), unit, inviter, friend, days, min: Math.max(0, Number(w.friendMin) || 0) };
+}
+
+/* 🎁⌛ رصيد هدية الدعوة انتهت مدته: نشيل قد إيه؟
+   القاعدة (في صالح العميلة): أي صرف من رصيد نفس البراند بعد الهدية بيتحسب من الهدية الأول.
+   spentSince = مجموع الحركات السالبة من وقت الهدية (موجب). ومش بننزل الرصيد تحت الصفر. */
+function promoLeft(amount, spentSince, balance){
+  const r2 = (n) => Math.round(Number(n) * 100) / 100;
+  const left = Math.max(0, r2((Number(amount) || 0) - Math.max(0, Number(spentSince) || 0)));
+  return Math.max(0, Math.min(left, r2(Number(balance) || 0)));
 }
 
 /* هل الفاتورة دي فاتورة شراء حقيقية في البراند ده؟ */
@@ -110,7 +126,7 @@ function cartReminderText(d){
 }
 
 module.exports = {
-  CODE_ABC, CODE_LEN, POINTS_FIELDS, REF_MAX_PER_30D, REF_PENDING_DAYS,
-  genFriendCode, normCode, friendCfg, isRealPurchase, claimCheck, grantCheck,
+  CODE_ABC, CODE_LEN, POINTS_FIELDS, CREDIT_FIELDS, CREDIT_DAYS_DEFAULT, REF_MAX_PER_30D, REF_PENDING_DAYS,
+  genFriendCode, normCode, friendCfg, promoLeft, isRealPurchase, claimCheck, grantCheck,
   cairoHour, cartReminderDue, cartReminderText,
 };
