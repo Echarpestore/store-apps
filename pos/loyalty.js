@@ -117,10 +117,17 @@ async function renderLoyaltyScreen(){
             <input type="checkbox" id="wl_${brand}_fon" ${cfg.friendOn?'checked':''} style="width:18px; height:18px;"> مفعّلة
           </label>
         </div>
-        <p style="color:var(--muted); font-size:12px; margin:0 0 10px;">كل عميلة ليها كود دعوة في التطبيق. صاحبتها الجديدة تكتبه، وأول ما تشتري فاتورة حقيقية الاتنين ياخدوا نقط تلقائي (مرة واحدة لكل صاحبة).</p>
+        <p style="color:var(--muted); font-size:12px; margin:0 0 10px;">كل عميلة ليها كود دعوة في التطبيق. صاحبتها الجديدة تكتبه، وأول ما تشتري فاتورة حقيقية الاتنين ياخدوا الهدية تلقائي (مرة واحدة لكل صاحبة). الرصيد بيتشال لوحده لو ماتصرفش في المدة.</p>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13.5px; margin-bottom:10px;">
+          <span>الهدية:</span><select id="wl_${brand}_funit" onchange="_frUnitLabels('${brand}')" style="padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); font-weight:700;">
+            <option value="credit" ${cfg.friendUnit==='credit'?'selected':''}>💰 رصيد بالجنيه</option>
+            <option value="points" ${cfg.friendUnit!=='credit'?'selected':''}>⭐ نقط</option>
+          </select>
+          <span id="wl_${brand}_fdaysw" style="display:${cfg.friendUnit==='credit'?'inline-flex':'none'}; gap:6px; align-items:center;">· صالح<input id="wl_${brand}_fdays" type="number" min="1" max="365" value="${cfg.friendDays||60}" style="width:64px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;">يوم</span>
+        </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13.5px;">
-          <span>للي دعت:</span><input id="wl_${brand}_fpts" type="number" value="${cfg.friendPts||''}" placeholder="0" style="width:80px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span>نقطة</span>
-          <span>· للصاحبة:</span><input id="wl_${brand}_fnew" type="number" value="${cfg.friendNewPts||''}" placeholder="0" style="width:80px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span>نقطة</span>
+          <span>للي دعت:</span><input id="wl_${brand}_fpts" type="number" value="${cfg.friendPts||''}" placeholder="0" style="width:80px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span class="wl_${brand}_fu">${cfg.friendUnit==='credit'?'ج.م':'نقطة'}</span>
+          <span>· للصاحبة:</span><input id="wl_${brand}_fnew" type="number" value="${cfg.friendNewPts||''}" placeholder="0" style="width:80px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span class="wl_${brand}_fu">${cfg.friendUnit==='credit'?'ج.م':'نقطة'}</span>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13.5px; margin-top:10px;">
           <span>حد أدنى لأول فاتورة:</span><input id="wl_${brand}_fmin" type="number" value="${cfg.friendMin||''}" placeholder="0 = أي فاتورة" style="width:110px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); color:var(--text); text-align:center; font-weight:700;"><span>ج.م</span>
@@ -262,7 +269,9 @@ async function saveLoyaltyConfig(){
     friendOn: document.getElementById('wl_'+brand+'_fon').checked,
     friendPts: Math.max(0, parseInt(document.getElementById('wl_'+brand+'_fpts').value) || 0),
     friendNewPts: Math.max(0, parseInt(document.getElementById('wl_'+brand+'_fnew').value) || 0),
-    friendMin: Math.max(0, parseFloat(document.getElementById('wl_'+brand+'_fmin').value) || 0)
+    friendMin: Math.max(0, parseFloat(document.getElementById('wl_'+brand+'_fmin').value) || 0),
+    friendUnit: document.getElementById('wl_'+brand+'_funit').value === 'credit' ? 'credit' : 'points',
+    friendDays: Math.max(1, Math.min(365, parseInt(document.getElementById('wl_'+brand+'_fdays').value) || 60))
   });
   config.welcome = { echarpe: readWelcome('echarpe'), glow: readWelcome('glow') };
   // 📲 أزرار التواصل — بنطبّع الأرقام ونشيل الفاضي قبل الحفظ
@@ -299,7 +308,7 @@ async function saveLoyaltyConfig(){
   }
   for(const b of ['echarpe','glow']){
     if(config.welcome[b].friendOn && !(config.welcome[b].friendPts > 0 || config.welcome[b].friendNewPts > 0)){
-      showToast('اكتب نقط «ادعي صاحبتك» لـ ' + (b==='glow'?'Glow':'إيشارب'), 'err'); return;
+      showToast('اكتب هدية «ادعي صاحبتك» لـ ' + (b==='glow'?'Glow':'إيشارب'), 'err'); return;
     }
     if(config.welcome[b].enabled && config.welcome[b].value <= 0){
       showToast('اكتب قيمة مكافأة الترحيب لـ ' + (b==='glow'?'Glow':'إيشارب'), 'err'); return;
@@ -433,3 +442,11 @@ function tiersPerksEditorHtml(tc){
 }
 function tiersPerkAdd(t){ const l = document.getElementById('tp_list_' + t); if(l) l.insertAdjacentHTML('beforeend', _tpRow(t, null)); }
 window.tiersPerkAdd = tiersPerkAdd; window.tiersPerksEditorHtml = tiersPerksEditorHtml;
+
+/* 💌 ادعي صاحبتك — تغيير نوع الهدية بيغيّر الوحدة ويظهر/يخفي المدة */
+function _frUnitLabels(brand){
+  const credit = document.getElementById('wl_'+brand+'_funit').value === 'credit';
+  document.querySelectorAll('.wl_'+brand+'_fu').forEach(el => { el.textContent = credit ? 'ج.م' : 'نقطة'; });
+  const w = document.getElementById('wl_'+brand+'_fdaysw'); if(w) w.style.display = credit ? 'inline-flex' : 'none';
+}
+window._frUnitLabels = _frUnitLabels;

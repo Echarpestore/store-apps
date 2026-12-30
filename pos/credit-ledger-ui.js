@@ -27,6 +27,8 @@ function creditLedgerLabel(r){
   const reason = String(r.reason || '');
   if(t === 'spend')       return '🛍️ صرف على فاتورة' + inv;
   if(t === 'gift_card')   return '🎁 كارت هدية';
+  if(t === 'friend_gift') return '💌 هدية ادعي صاحبتك' + inv;
+  if(t === 'promo_expired') return '⌛ انتهت مدة هدية الدعوة';
   if(t === 'change_kept'){
     if(/عكس/.test(reason))    return '↩️ ' + reason;
     if(/مرتجع/.test(reason))  return '↩️ مرتجع لرصيد' + inv;

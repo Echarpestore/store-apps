@@ -23,7 +23,16 @@ eq(G.normCode('ABC'), '', 'قصير = مرفوض');
 eq(G.friendCfg({}, 'echarpe').on, false, 'من غير إعداد = مقفول');
 eq(G.friendCfg({ welcome: { echarpe: { friendOn: true } } }, 'echarpe').on, false, 'مفعّل بس من غير نقط = مقفول');
 const CFG = G.friendCfg({ welcome: { echarpe: { friendOn: true, friendPts: 30, friendNewPts: 20, friendMin: 300 } } }, 'echarpe');
-eq(CFG, { on: true, inviter: 30, friend: 20, min: 300 }, 'الإعدادات بتتقري صح');
+eq(CFG, { on: true, unit: 'points', inviter: 30, friend: 20, days: 60, min: 300 }, 'الإعدادات بتتقري صح (نقط افتراضي · 60 يوم)');
+eq(G.friendCfg({ welcome: { echarpe: { friendOn: true, friendUnit: 'credit', friendPts: 50, friendNewPts: 50, friendMin: 500, friendDays: 60 } } }, 'echarpe'),
+  { on: true, unit: 'credit', inviter: 50, friend: 50, days: 60, min: 500 }, 'رصيد 50 ج.م للاتنين · 60 يوم · حد أدنى 500');
+eq(G.friendCfg({ welcome: { echarpe: { friendOn: true, friendUnit: 'xx', friendPts: 5 } } }, 'echarpe').unit, 'points', 'نوع غريب = نقط');
+/* ⌛ اللي بيتشال لما مدة الهدية تخلص */
+eq(G.promoLeft(50, 0, 50), 50, 'ماصرفتش حاجة = تتشال الـ50');
+eq(G.promoLeft(50, 30, 20), 20, 'صرفت 30 = يتشال 20 بس');
+eq(G.promoLeft(50, 80, 0), 0, 'صرفتها كلها = مفيش حاجة تتشال');
+eq(G.promoLeft(50, 0, 10), 10, 'عمر الرصيد ما ينزل تحت الصفر');
+eq(G.promoLeft(50, 10, 300), 40, 'رصيد تاني بتاعها (مرتجع مثلًا) مايتلمسش');
 eq(G.friendCfg({ welcome: { echarpe: { friendOn: true, friendPts: 30 } } }, 'glow').on, false, 'إعداد براند مايفتحش التاني');
 
 /* ---------- ٣) التحقق من الدعوة ---------- */
@@ -77,7 +86,7 @@ function fakeDb(seed){
   const inc = v => ({ __inc: v });
   const apply = (p, patch, merge) => {
     const cur = merge || data[p] ? Object.assign({}, data[p] || {}) : {};
-    Object.keys(patch).forEach(k => { const v = patch[k]; cur[k] = v && v.__inc != null ? (Number(cur[k]) || 0) + v.__inc : v; });
+    Object.keys(patch).forEach(k => { const v = patch[k]; if(v && v.__del){ delete cur[k]; return; } cur[k] = v && v.__inc != null ? (Number(cur[k]) || 0) + v.__inc : v; });
     data[p] = cur;
   };
   const snap = (p) => ({ exists: !!data[p], id: p.split('/').pop(), data: () => data[p] ? JSON.parse(JSON.stringify(data[p])) : undefined, ref: docRef(p) });
@@ -92,16 +101,16 @@ function fakeDb(seed){
     return { where: (f, op, v) => query(col, filters.concat([[f, op, v]]), lim), limit: n => query(col, filters, n),
       get: async () => {
         let docs = Object.keys(data).filter(k => k.startsWith(col + '/') && k.split('/').length === 2).map(snap);
-        docs = docs.filter(d => filters.every(([f, op, v]) => { const x = d.data()[f]; return op === '==' ? x === v : op === '>=' ? Number(x) >= v : true; }));
+        docs = docs.filter(d => filters.every(([f, op, v]) => { const x = d.data()[f]; return op === '==' ? x === v : op === '>=' ? Number(x) >= v : op === '<=' ? (x != null && Number(x) <= v) : true; }));
         if(lim) docs = docs.slice(0, lim);
         return { docs, empty: !docs.length };
       } };
   }
   const db = { data, inc,
-    collection: c => Object.assign(query(c, []), { doc: id => docRef(c + '/' + id) }),
+    collection: c => Object.assign(query(c, []), { doc: id => docRef(c + '/' + (id || ('auto' + (++db._n)))) }), _n: 0,
     runTransaction: async fn => {
       const writes = [];
-      const t = { get: async r => snap(r.path),
+      const t = { get: async r => r.path ? snap(r.path) : r.get(),
         create: (r, v) => { if(data[r.path]){ const e = new Error('already exists'); e.code = 6; throw e; } writes.push(() => apply(r.path, v, false)); },
         set: (r, v, o) => writes.push(() => apply(r.path, v, o && o.merge)),
         update: (r, v) => writes.push(() => apply(r.path, v, true)) };
@@ -113,7 +122,7 @@ function loadFriendRef(db, sent){
   class HttpsError extends Error { constructor(code, msg, details){ super(msg); this.code = code; this.details = details; } }
   const stubs = {
     'firebase-functions/v2/https': { onCall: (o, fn) => fn, HttpsError },
-    'firebase-admin/firestore': { getFirestore: () => db, FieldValue: { increment: v => db.inc(v) } },
+    'firebase-admin/firestore': { getFirestore: () => db, FieldValue: { increment: v => db.inc(v), delete: () => ({ __del: true }), serverTimestamp: () => 'TS' } },
     'firebase-admin/messaging': { getMessaging: () => ({ sendEachForMulticast: async m => { sent.push(m); return { successCount: m.tokens.length, responses: m.tokens.map(() => ({ success: true })) }; } }) },
   };
   const orig = Module._load;
@@ -186,10 +195,68 @@ const session = (phone, brand) => ({ auth: { token: { loyalty: true, brand: bran
   ok(sent.slice(before).some(m => m.tokens[0] === TOK(2) && m.data.url === './?go=cart'), 'التذكير راح لسارة ولينكه السلة');
   eq((await F.cartReminders(T + 3600000)).sent, 0, 'الساعة اللي بعدها مفيش تكرار');
 
+  /* ---------- 💰 الهدية رصيد بالجنيه (قرار المالك 30-12-2026) ---------- */
+  {
+    const sent2 = [];
+    const D = fakeDb({
+      'pos_test_settings/loyalty': { welcome: { echarpe: { friendOn: true, friendUnit: 'credit', friendPts: 50, friendNewPts: 50, friendMin: 500, friendDays: 60 } } },
+      'pos_test_customers/0201': { name: 'منى', points: 10, credit: 20, credit_glow: 99, fcmTokens_echarpe: [TOK(3)] },
+      'pos_test_customers/0202': { name: 'سارة', fcmTokens_echarpe: [TOK(4)] },
+    });
+    const F2 = loadFriendRef(D, sent2);
+    const c2 = (req, data) => F2.friendRef(Object.assign({ data }, req));
+    const code2 = (await c2(session('0201'), { action: 'my_code', brand: 'echarpe' })).code;
+    const cl2 = await c2(session('0202'), { action: 'claim', brand: 'echarpe', code: code2 });
+    ok(cl2.unit === 'credit' && cl2.friendPts === 50, 'التفعيل بيرجّع إن الهدية رصيد 50');
+    ok(sent2.some(m => /هتاخدي 50 ج\.م رصيد هدية/.test(m.notification.body)), 'إشعار التسجيل بيقول 50 ج.م رصيد');
+    let g = await F2.grantOnSale({ customerPhone: '0202', total: 499, branch: 'echarpe Madinaty' }, 'x1');
+    ok(!g.granted && g.reason === 'below_min', 'فاتورة 499 = مفيش هدية (الحد 500)');
+    const T0 = Date.now();
+    g = await F2.grantOnSale({ customerPhone: '0202', total: 500, branch: 'echarpe Madinaty', invoiceNo: 'E-9' }, 'x2');
+    ok(g.granted, 'فاتورة 500 = هدية');
+    eq(D.data['pos_test_customers/0201'].credit, 70, 'منى: رصيد 20 + 50 = 70');
+    eq(D.data['pos_test_customers/0201'].credit_glow, 99, 'رصيد Glow بتاعها مااتلمسش');
+    eq(D.data['pos_test_customers/0201'].points, 10, 'ومفيش نقط اتضافت');
+    eq(D.data['pos_test_customers/0202'].credit, 50, 'سارة: 50 رصيد');
+    const led = Object.keys(D.data).filter(k => k.startsWith('credit_ledger/')).map(k => D.data[k]);
+    eq(led.length, 2, 'سطرين في دفتر الرصيد');
+    ok(led.every(l => l.type === 'friend_gift' && l.brand === 'echarpe' && l.amount === 50 && l.invoiceCode === 'E-9'), 'السطور: نوع هدية دعوة · البراند · رقم الفاتورة');
+    eq(led.find(l => l.phone === '0201').balanceAfter, 70, 'الرصيد بعد الحركة مظبوط في الدفتر');
+    const promos = () => Object.keys(D.data).filter(k => k.startsWith('credit_promos/')).map(k => Object.assign({ id: k }, D.data[k]));
+    eq(promos().length, 2, 'هديتين متسجّلين بمدة');
+    const exp = promos()[0].expiresAt;
+    ok(Math.abs(exp - (T0 + 60 * 86400000)) < 60000, 'الهدية صالحة 60 يوم');
+    eq(D.data['friend_refs/echarpe__0202'].inviterAmt, 50, 'الدعوة متسجّل فيها 50 ج.م');
+    ok(sent2.some(m => m.tokens[0] === TOK(3) && /كسبتي 50 ج\.م رصيد هدية · صالح 60 يوم/.test(m.notification.body)), 'إشعار منى: 50 ج.م · صالح 60 يوم');
+    eq((await c2(session('0201'), { action: 'my_code', brand: 'echarpe' })).earnedCredit, 50, 'شاشة منى: كسبتي 50 ج.م');
+
+    // سارة صرفت 30 من رصيدها، ومنى ماصرفتش
+    D.data['credit_ledger/sp1'] = { phone: '0202', amount: -30, balanceAfter: 20, at: T0 + 86400000, type: 'spend', brand: 'echarpe' };
+    D.data['pos_test_customers/0202'].credit = 20;
+    // منى عندها حركة في Glow — مالهاش دعوة بهدية إيشارب
+    D.data['credit_ledger/gl1'] = { phone: '0201', amount: -40, balanceAfter: 59, at: T0 + 86400000, type: 'spend', brand: 'glow' };
+    const H = (h) => { const d = new Date(exp + h * 3600000); d.setUTCMinutes(1); return d.getTime(); };
+    let sw = await F2.promoSweep(exp - 7 * 86400000 + 1000);
+    eq(sw.reminded, 2, 'قبلها بـ7 أيام: تذكير للاتنين');
+    ok(sent2.some(m => m.tokens[0] === TOK(4) && /قرّب يخلص/.test(m.notification.title)), 'سارة جالها «رصيد هديتك قرّب يخلص»');
+    eq((await F2.promoSweep(exp - 7 * 86400000 + 5000)).reminded, 0, 'التذكير مرة واحدة بس');
+    eq((await F2.promoSweep(exp - 1000)).expired, 0, 'قبل المدة: مفيش حاجة بتتشال');
+    sw = await F2.promoSweep(exp + 1000);
+    eq(sw.expired, 2, 'بعد 60 يوم: الهديتين اتقفلوا');
+    eq(D.data['pos_test_customers/0201'].credit, 20, 'منى ماصرفتش: اتشالت الـ50 ورجعت لرصيدها الأصلي 20');
+    eq(D.data['pos_test_customers/0201'].credit_glow, 99, 'وصرف Glow مااتحسبش على هدية إيشارب');
+    eq(D.data['pos_test_customers/0202'].credit, 0, 'سارة صرفت 30: اتشال الـ20 الباقيين بس');
+    const cuts = Object.keys(D.data).filter(k => k.startsWith('credit_ledger/')).map(k => D.data[k]).filter(l => l.type === 'promo_expired');
+    eq(cuts.map(l => l.amount).sort(), [-20, -50], 'سطور «انتهت مدة الهدية» في الدفتر');
+    ok(promos().every(p => p.status === 'expired' && p.openUntil === undefined), 'الهدايا اتقفلت ومش هتتشال تاني');
+    eq((await F2.promoSweep(exp + 3 * 86400000)).expired, 0, 'مفيش خصم مرتين');
+    eq(D.data['pos_test_customers/0201'].credit, 20, 'منى لسه 20');
+  }
+
   /* ---------- ٧) الواجهات ---------- */
   const L = read('loyalty/index.html'), GL = read('glow/index.html');
   [['إيشارب', L], ['Glow', GL]].forEach(([n, h]) => {
-    ok(/<script src="\.\.\/pos\/friend-ref-app\.js\?v=1"><\/script>/.test(h) && /<script src="\.\.\/pos\/fav-app\.js\?v=1"><\/script>/.test(h), n + ': الملفات الجديدة متحمّلة');
+    ok(/<script src="\.\.\/pos\/friend-ref-app\.js\?v=2"><\/script>/.test(h) && /<script src="\.\.\/pos\/fav-app\.js\?v=1"><\/script>/.test(h), n + ': الملفات الجديدة متحمّلة');
     ok(/cmHomeHtml\(\)\+\s*frHomeHtml\(\)\+/.test(h), n + ': كارت «ادعي صاحبتك» في الرئيسية');
     ok(/go === 'cart'\)\{[^}]*openQuickCheckout\(\)/.test(h), n + ': إشعار السلة بيفتح السلة');
     ok(/go === 'friends'/.test(h), n + ': إشعار الدعوة بيفتح شاشة الدعوة');
@@ -234,6 +301,13 @@ const session = (phone, brand) => ({ auth: { token: { loyalty: true, brand: bran
   ok(/بفاتورة 300 ج\.م أو أكتر/.test(body) && />2<\/b><span>سجّلوا بكودك/.test(body), 'الشاشة: الحد الأدنى والإحصائيات');
   ok(!/عندك كود من صاحبتك/.test(body), 'اللي فعّلت كود مبيظهرلهاش خانة الكود تاني');
   eq(ctx.FriendRef._normCode('qw7-rt2'), 'QW7RT2', 'تنضيف الكود في الواجهة زي السيرفر');
+  cfgW = { friendOn: true, friendUnit: 'credit', friendPts: 50, friendNewPts: 50, friendMin: 500, friendDays: 60 };
+  ok(/ليكي 50 ج\.م رصيد وليها 50 ج\.م رصيد/.test(ctx.FriendRef.homeHtml()), 'رصيد: الكارت بيقول 50 ج.م للاتنين');
+  ok(/خدي 50 ج\.م رصيد هدية مع أول شراء بـ500 ج\.م أو أكتر/.test(ctx.FriendRef._inviteText('QW7RT2')), 'رسالة الواتساب: 50 ج.م بـ500 أو أكتر');
+  ctx.FriendRef.open(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  ok(/ج\.م ليكي/.test(els.frBd._h) && /صالح 60 يوم/.test(els.frBd._h) && !/نقطة/.test(els.frBd._h), 'الشاشة: ج.م ومدة 60 يوم ومفيش كلمة نقطة');
+  ok(/'friend_gift'/.test(L) && /'promo_expired'/.test(L) && /'friend_gift'/.test(GL) && /friend_gift/.test(read('pos/credit-ledger-ui.js')) && /friend_gift/.test(read('office2/m-accounts.js')), 'كشف الرصيد بيسمّي هدية الدعوة وانتهاءها (التطبيقين والكاشير وOffice)');
+  ok(/wl_\$\{brand\}_funit/.test(read('pos/loyalty.js')) && /friendUnit:/.test(read('pos/loyalty.js')) && /friendDays:/.test(read('pos/loyalty.js')), 'الكاشير: نوع الهدية (رصيد/نقط) ومدتها');
 
   /* Fav في VM */
   const fs2 = {}, fctx = { console, localStorage: { getItem: k => fs2[k] || null, setItem: (k, v) => { fs2[k] = v; } }, navigator: {},

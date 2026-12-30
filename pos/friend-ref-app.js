@@ -3,7 +3,7 @@
    ------------------------------------------------------------
    كارت على الرئيسية + شاشة فيها كود الدعوة (نسخ · واتساب · مشاركة) وعدد اللي دعيتيهم،
    وخانة «عندك كود من صاحبتك؟» للعميلة الجديدة.
-   · الكود والنقط من السيرفر بس (دالة friendRef + onSaleForReferral). هنا عرض بس.
+   · الكود والهدية (نقط أو رصيد) من السيرفر بس (دالة friendRef + onSaleForReferral). هنا عرض بس.
    · لينك الدعوة: …/loyalty/?ref=CODE — بيتحفظ على الجهاز ويتفعّل لوحده بعد الدخول.
    · مقفول لحد ما المالك يفتحه من شاشة برنامج الولاء في الكاشير (welcome[brand].friendOn).
    الاستعمال: FriendRef.init({ brand, brandName, appUrl, call, getCfg, getCustomer, toast, rerender })
@@ -25,8 +25,12 @@ function normCode(raw){
 function cfg(){
   var w = {}; try{ w = (S.getCfg && S.getCfg()) || {}; }catch(e){}
   var inviter = Math.max(0, Math.round(Number(w.friendPts) || 0)), friend = Math.max(0, Math.round(Number(w.friendNewPts) || 0));
-  return { on: w.friendOn === true && (inviter > 0 || friend > 0), inviter: inviter, friend: friend, min: Math.max(0, Number(w.friendMin) || 0) };
+  var unit = w.friendUnit === 'credit' ? 'credit' : 'points';
+  var days = Math.max(1, Math.round(Number(w.friendDays) || 60));
+  return { on: w.friendOn === true && (inviter > 0 || friend > 0), unit: unit, days: days, inviter: inviter, friend: friend, min: Math.max(0, Number(w.friendMin) || 0) };
 }
+/* 50 ج.م رصيد · أو 30 نقطة */
+function gw(f, n){ return f.unit === 'credit' ? n + ' ج.م رصيد' : n + ' نقطة'; }
 function cust(){ try{ return (S.getCustomer && S.getCustomer()) || null; }catch(e){ return null; } }
 function toast(m, bad){ try{ if(S.toast) S.toast(m, bad); }catch(e){} }
 function lsGet(){ try{ return localStorage.getItem(LS + S.brand) || ''; }catch(e){ return ''; } }
@@ -96,8 +100,8 @@ function homeHtml(){
   if(!f.on || !c) return '';
   css();
   var line = f.inviter > 0
-    ? 'أول ما صاحبتك تشتري: ليكي ' + f.inviter + ' نقطة' + (f.friend > 0 ? ' وليها ' + f.friend + ' نقطة' : '')
-    : 'صاحبتك تاخد ' + f.friend + ' نقطة هدية مع أول شراء';
+    ? 'أول ما صاحبتك تشتري: ليكي ' + gw(f, f.inviter) + (f.friend > 0 ? ' وليها ' + gw(f, f.friend) : '')
+    : 'صاحبتك تاخد ' + gw(f, f.friend) + ' هدية مع أول شراء';
   return '<div class="fr-card"><button class="fr-cta" type="button" onclick="FriendRef.open()"><span class="fr-ic"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="#C0577A" stroke-width="1.7"/><path d="M3.8 7l8.2 6 8.2-6" fill="none" stroke="#C0577A" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 17.2s-2.6-1.6-2.6-3.4a1.4 1.4 0 0 1 2.6-.8 1.4 1.4 0 0 1 2.6.8c0 1.8-2.6 3.4-2.6 3.4z" fill="#E27A97"/></svg></span>'
     + '<span><b>ادعي صاحبتك</b><span>' + esc(line) + '</span></span><i>‹</i></button></div>';
 }
@@ -128,7 +132,7 @@ function close(){ var w = document.getElementById('frWrap'); if(w) w.classList.r
 function inviteText(code){
   var f = cfg();
   return 'استخدمي كودي ' + code + ' في تطبيق ' + S.brandName + ' 💗'
-    + (f.friend > 0 ? ' وخدي ' + f.friend + ' نقطة هدية مع أول شراء' : '')
+    + (f.friend > 0 ? ' وخدي ' + gw(f, f.friend) + ' هدية مع أول شراء' + (f.min > 0 ? ' بـ' + Math.round(f.min) + ' ج.م أو أكتر' : '') : '')
     + (S.appUrl ? '\n' + S.appUrl + '?ref=' + code : '');
 }
 
@@ -136,14 +140,14 @@ function draw(){
   var b = document.getElementById('frBd'); if(!b) return;
   var f = cfg(), c = cust() || {}, i = S.info;
   var h = '<div class="fr-h">هاتي صاحبتك واكسبوا انتو الاتنين</div>'
-    + '<p class="fr-p">ابعتيلها كودك. أول ما تشتري من ' + esc(S.brandName) + (f.min > 0 ? ' بفاتورة ' + Math.round(f.min) + ' ج.م أو أكتر' : '') + '، النقط بتتضاف لكم لوحدها.</p>'
-    + '<div class="fr-gifts"><div><b>' + f.inviter + '</b><span>نقطة ليكي</span></div><div><b>' + f.friend + '</b><span>نقطة لصاحبتك</span></div></div>';
+    + '<p class="fr-p">ابعتيلها كودك. أول ما تشتري من ' + esc(S.brandName) + (f.min > 0 ? ' بفاتورة ' + Math.round(f.min) + ' ج.م أو أكتر' : '') + '، ' + (f.unit === 'credit' ? 'الرصيد بيتضاف لكم لوحده.' : 'النقط بتتضاف لكم لوحدها.') + '</p>'
+    + '<div class="fr-gifts"><div><b>' + f.inviter + '</b><span>' + (f.unit === 'credit' ? 'ج.م ليكي' : 'نقطة ليكي') + '</span></div><div><b>' + f.friend + '</b><span>' + (f.unit === 'credit' ? 'ج.م لصاحبتك' : 'نقطة لصاحبتك') + '</span></div></div>';
   if(i && i.code){
     var txt = inviteText(i.code);
     h += '<div class="fr-code"><b>' + esc(i.code) + '</b><button type="button" onclick="FriendRef.copy()">انسخي</button></div>'
       + '<a class="fr-btn wa" href="https://wa.me/?text=' + encodeURIComponent(txt) + '" target="_blank" rel="noopener">ابعتيه على واتساب</a>'
       + (navigator.share ? '<button class="fr-btn" type="button" onclick="FriendRef.share()">مشاركة بطريقة تانية</button>' : '')
-      + '<div class="fr-stats"><div><b>' + (i.invited || 0) + '</b><span>سجّلوا بكودك</span></div><div><b>' + (i.joined || 0) + '</b><span>اشتروا</span></div><div><b>' + (i.earned || 0) + '</b><span>نقطة كسبتيها</span></div></div>';
+      + '<div class="fr-stats"><div><b>' + (i.invited || 0) + '</b><span>سجّلوا بكودك</span></div><div><b>' + (i.joined || 0) + '</b><span>اشتروا</span></div><div><b>' + (f.unit === 'credit' ? (i.earnedCredit || 0) : (i.earned || 0)) + '</b><span>' + (f.unit === 'credit' ? 'ج.م كسبتيها' : 'نقطة كسبتيها') + '</span></div></div>';
   }else if(S.loading){
     h += '<div class="fr-sk"></div><div class="fr-sk" style="height:52px"></div>';
   }else if(S.err){
@@ -155,9 +159,11 @@ function draw(){
       + '<button type="button" id="frGo" onclick="FriendRef.claimInput()">' + (S.claiming ? '...' : 'فعّلي') + '</button></div>'
       + '<div id="frMsg"></div>';
   }else{
-    h += '<p class="fr-ok">✓ انتي جيتي بدعوة من صاحبتك' + (f.friend > 0 ? ' — هتاخدي ' + f.friend + ' نقطة مع أول شراء' : '') + '</p>';
+    h += '<p class="fr-ok">✓ انتي جيتي بدعوة من صاحبتك' + (f.friend > 0 ? ' — هتاخدي ' + gw(f, f.friend) + ' مع أول شراء' : '') + '</p>';
   }
-  h += '<p class="fr-note">النقط بتتضاف مرة واحدة لكل صاحبة جديدة بعد أول فاتورة شراء ليها. الكود للعميلات الجداد اللي لسه ماشترتش.</p>';
+  h += '<p class="fr-note">' + (f.unit === 'credit'
+      ? 'الرصيد بيتضاف مرة واحدة لكل صاحبة جديدة بعد أول فاتورة شراء ليها، وصالح ' + f.days + ' يوم من يوم ما يتضاف — استخدميه في زيارتك الجاية.'
+      : 'النقط بتتضاف مرة واحدة لكل صاحبة جديدة بعد أول فاتورة شراء ليها.') + ' الكود للعميلات الجداد اللي لسه ماشترتش.</p>';
   b.innerHTML = h;
 }
 
@@ -185,7 +191,7 @@ function claim(code, silent){
     .then(function(r){
       lsSet('');
       var c = cust(); if(c) c['friendBy_' + S.brand] = 'yes';
-      var t = 'اتفعّل كود ' + ((r && r.inviter) || 'صاحبتك') + ' 💗' + (r && r.friendPts > 0 ? ' — هتاخدي ' + r.friendPts + ' نقطة مع أول شراء' : '');
+      var t = 'اتفعّل كود ' + ((r && r.inviter) || 'صاحبتك') + ' 💗' + (r && r.friendPts > 0 ? ' — هتاخدي ' + gw({ unit: r.unit }, r.friendPts) + ' مع أول شراء' : '');
       toast(t);
       S.claiming = false; if(isOpen()) draw(); else if(S.rerender) try{ S.rerender(); }catch(e){}
     })

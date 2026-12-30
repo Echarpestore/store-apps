@@ -176,7 +176,7 @@ function rRefunds(){
 }
 
 /* ---------- 💳 الرصيد وكروت الهدايا ---------- */
-function kindLabel(x){ const t = x && x.type; if(t==='gift_card') return '🎁 كارت هدية'; if(t==='change_kept') return '💵 باقي محفوظ'; if(t==='spend') return '🛍️ صرف على فاتورة'; if(t==='manual') return '✏️ ' + u.esc(x.reason||'تعديل'); return 'حركة'; }
+function kindLabel(x){ const t = x && x.type; if(t==='gift_card') return '🎁 كارت هدية'; if(t==='friend_gift') return '💌 هدية ادعي صاحبتك'; if(t==='promo_expired') return '⌛ انتهت مدة هدية الدعوة'; if(t==='change_kept') return '💵 باقي محفوظ'; if(t==='spend') return '🛍️ صرف على فاتورة'; if(t==='manual') return '✏️ ' + u.esc(x.reason||'تعديل'); return 'حركة'; }
 function rCredit(){
   startCredit(); if(!S.gLoaded) setTimeout(loadGift, 0);
   if(!S.cLoaded) return '<div class="card"><div class="skel"></div></div>';

@@ -35,7 +35,7 @@ if(!window.gapi) window.gapi = { iframes: { Iframe: function(){}, getContext: fu
 <script src="../pos/stories-app.js?v=8"></script>
 <script src="../pos/color-match-core.js?v=1"></script>
 <script src="../pos/color-match-app.js?v=2"></script>
-<script src="../pos/friend-ref-app.js?v=1"></script>
+<script src="../pos/friend-ref-app.js?v=2"></script>
 <script src="../pos/season-app.js?v=4"></script>
 <script src="../pos/fav-app.js?v=1"></script>
 <!-- 🌐 محرك اللغتين — مشترك مع Glow. لازم **قبل** أي رسم عشان
@@ -4127,6 +4127,8 @@ window.watchCredit = watchCredit;
 function creditRowLabel(r){
   var t = r && r.type;
   if(t === 'gift_card')   return '🎁 كارت هدية';
+  if(t === 'friend_gift') return '💌 هدية ادعي صاحبتك';
+  if(t === 'promo_expired') return '⌛ انتهت مدة هدية الدعوة';
   if(t === 'change_kept') return '💵 باقي محفوظ' + (r.invoiceCode ? ' · ' + r.invoiceCode : '');
   if(t === 'spend')       return '🛍️ فاتورة' + (r.invoiceCode ? ' · ' + r.invoiceCode : '');
   if(t === 'manual')      return '✏️ ' + (r.reason || 'تعديل');
