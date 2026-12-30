@@ -73,7 +73,13 @@
   .app-btn:active{transform:scale(.98);}
   .app-sec small{display:block; margin-top:9px; color:var(--muted); font-size:12px;}
   /* شارة Google Play الرسمية (من صفحة الشارات بتاعة جوجل — ممنوع نعدّل شكلها) */
-  .play-badge{display:inline-block; margin-top:12px; line-height:0;}
+  .app-badges{display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px; margin-top:12px;}
+  .ios-badge{display:inline-flex; align-items:center; gap:8px; height:46px; padding:0 14px 0 12px; border-radius:9px; background:#000; color:#fff; text-decoration:none; direction:ltr; border:1px solid #a6a6a6;}
+  .ios-badge svg{width:24px; height:24px;}
+  .ios-badge span{display:grid; text-align:left; line-height:1.05;}
+  .ios-badge small{font-size:10px; opacity:.9;}
+  .ios-badge b{font-size:18px; font-weight:600; font-family:-apple-system,system-ui,sans-serif;}
+  .play-badge{display:inline-block; line-height:0;}
   .play-badge img{height:62px; width:auto;}
   #offersSec{display:none;}
   .offers{display:grid; grid-template-columns:repeat(2,1fr); gap:11px;}
@@ -309,8 +315,9 @@
       <div class="perk"><span>🎁</span>هدية ترحيب أول تسجيل</div>
       <div class="perk"><span>🏷️</span>عروض حصرية لأعضائنا</div>
     </div>
-    <a class="play-badge" href="https://play.google.com/store/apps/details?id=store.echarpe.loyalty&amp;utm_source=echarpe.store&amp;utm_medium=site-home" target="_blank" rel="noopener" aria-label="حمّلي تطبيق echarpe من Google Play"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/ar_badge_web_generic.png" alt="احصل عليه من Google Play" width="210" height="62" loading="lazy"></a>
-    <small>على أندرويد من Google Play — أو افتحيه من المتصفح على طول:</small>
+    <div class="app-badges"><a class="ios-badge" href="https://apps.apple.com/eg/app/id6849598933" target="_blank" rel="noopener" aria-label="حمّلي تطبيق echarpe من App Store"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.6 2.18-1.53 2.66-.39 6.6 1.1 8.76.73 1.06 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.32-3.5zM14.2 6.1c.6-.73 1-1.74.9-2.75-.87.04-1.92.58-2.54 1.31-.56.64-1.05 1.67-.92 2.66.97.07 1.96-.49 2.56-1.22z"/></svg><span><small>حمّليه من</small><b>App Store</b></span></a>
+    <a class="play-badge" href="https://play.google.com/store/apps/details?id=store.echarpe.loyalty&amp;utm_source=echarpe.store&amp;utm_medium=site-home" target="_blank" rel="noopener" aria-label="حمّلي تطبيق echarpe من Google Play"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/ar_badge_web_generic.png" alt="احصل عليه من Google Play" width="210" height="62" loading="lazy"></a></div>
+    <small>على الآيفون من App Store وعلى أندرويد من Google Play — أو افتحيه من المتصفح على طول:</small>
     <a class="app-btn" href="loyalty/?src=site-home" style="margin-top:10px">افتحي التطبيق من المتصفح</a>
   </section>
   <section id="offersSec">

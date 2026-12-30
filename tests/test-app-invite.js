@@ -13,7 +13,7 @@ t('متولّد مسبقًا جوّه الملف',()=>{if(!/<svg[^>]*viewBox="0 
 const code=src.replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|[^:])\/\/.*$/gm,'$1');
 t('مفيش مكتبة خارجية',()=>{if(/cdn|unpkg|jsdelivr|qrserver|chart\.googleapis/i.test(code))throw Error('فيه اعتماد خارجي')});
 t('مفيش نداء شبكة وقت التشغيل',()=>{if(/fetch\(|XMLHttpRequest/.test(code))throw Error('فيه نداء شبكة')});
-t('الرابط صح',()=>has('https://www.echarpe.store/loyalty/index.html'));
+t('الرابط صح (/get/ — آيفون App Store · أندرويد Play)',()=>has('https://www.echarpe.store/get/?src=tablet'));
 
 console.log('\n🧯 مبيكسرش حاجة');
 t('مبيظهرش فوق إنستاباي',()=>{has("getElementById('ipWrap')");has("ip.classList.contains('on')")});
@@ -75,12 +75,12 @@ t('نفس قايمة POS لفروع Glow',()=>{ has("var GLOW_BRANCHES = ['Glow'
   if(src.indexOf('var GLOW_BRANCHES = '+pos+';')<0)throw Error('القايمتين مختلفتين: POS='+pos) });
 t('الفرع بيتقري وقت العرض مش وقت التحميل',()=>{ has("localStorage.getItem('feedback_branch')"); has('build(brandKey());') });
 t('كل براند: لينكه + كوده + أيقونته',()=>{
-  has("url: 'https://www.echarpe.store/loyalty/index.html', qr: QR, icon: 'invite/app-icon.png'");
-  has("url: 'https://www.echarpe.store/glow/index.html', qr: QR_GLOW, icon: 'invite/glow-icon.png'");
+  has("url: 'https://www.echarpe.store/get/?src=tablet', qr: QR, icon: 'invite/app-icon.png'");
+  has("url: 'https://www.echarpe.store/get/?b=glow&src=tablet-glow', qr: QR_GLOW, icon: 'invite/glow-icon.png'");
   if(!fs.existsSync('feedback/invite/glow-icon.png'))throw Error('أيقونة Glow ناقصة') });
 t('كودين QR مختلفين فعلًا (مش نفس الكود بلون تاني)',()=>{
   const a=src.match(/var QR = '(<svg.*?<\/svg>)';/)[1], b=src.match(/var QR_GLOW = '(<svg.*?<\/svg>)';/)[1];
-  if(a===b)throw Error('نفس الكود'); if(!/viewBox="0 0 33 33"/.test(b))throw Error('كود Glow اتغيّر — اتأكد إنه بيفك للينك الصح') });
+  if(a===b)throw Error('نفس الكود'); if(!/viewBox="0 0 33 33"/.test(a) || !/viewBox="0 0 37 37"/.test(b))throw Error('كود QR اتغيّر — اتأكد إنه بيفك للينك الصح (v700: اتفكّوا بـOpenCV)') });
 t('العنوان باسم البراند',()=>has("'<div class=\"aiTitle\">حمّلي تطبيق ' + BR.name + '</div>'"));
 t('مفيش لينك ثابت برّه جدول البراندات',()=>{ if(/var URL_APP/.test(src))throw Error('URL_APP لسه موجود') });
 t('Glow من غير لقطات = مفيش طلبات 404 لملفات مش موجودة',()=>{
