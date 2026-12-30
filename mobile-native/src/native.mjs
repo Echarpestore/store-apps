@@ -18,8 +18,9 @@ if (Capacitor.isNativePlatform()) {
   const config = window.ECHARPE_MOBILE_CONFIG;
   const aiConsent = createAIConsent(document);
   document.documentElement.classList.add('native-app');
-  // آيفون: تجربة اللبس بالذكاء الاصطناعي متشالة (رفض أبل — Guideline 1.2). أندرويد والموقع زي ما هم.
-  const noTryOn = Capacitor.getPlatform() === 'ios';
+  // تجربة الطرحة رجعت على آيفون بعد حمايات Guideline 1.2: موافقة على الشروط، فلتر محتوى على السيرفر،
+  // زرار «إبلاغ» تحت كل نتيجة، وواتساب للشكاوى. لو احتجنا نقفلها تاني: noTryOn: true في إعداد البراند.
+  const noTryOn = config.noTryOn === true;
   const TRYON_SEL = '.sc-try, .pd-try, .m-try, .oc-try, .atl-banner, #stvA .try';
   if (noTryOn) {
     document.documentElement.classList.add('native-ios', 'no-tryon');
@@ -141,6 +142,8 @@ if (Capacitor.isNativePlatform()) {
       }
       button('إعداد الإشعارات', () => registerPush(true));
       if (!noTryOn) button('إلغاء موافقة إرسال صور التجربة', () => { aiConsent.reset(); tell('ستُطلب موافقتك قبل إرسال صور جديدة'); });
+      button('الشكاوى والإبلاغ (واتساب)', () => openExternal('https://wa.me/201148664485'));
+      button('شروط الاستخدام', () => openExternal('https://www.echarpe.store/legal/terms.html' + (config.brand === 'glow' ? '?b=glow' : '')));
       if (config.privacyUrl) button('سياسة الخصوصية', () => openExternal(config.privacyUrl));
       host.append(section);
     }
