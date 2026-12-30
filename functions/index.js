@@ -1107,6 +1107,8 @@ Object.assign(exports, require("./onlineOrderPlace"));
 //    صورة واحدة واقعية). من غير السطر ده الدالة **مش منشورة**. النشر:
 //    firebase deploy --only functions:hijabTryOn
 Object.assign(exports, require("./hijabTryOn"));
+// 🚩 بلاغ عن صورة تجربة (أبل — Guideline 1.2) — firebase deploy --only functions:tryonReport
+exports.tryonReport = require("./tryonReport").tryonReport;
 
 // ✨👑 الأتيليه — لحد ٤ طرح على العميلة في نداء واحد (شبكة ٢×٢). النشر:
 //    firebase deploy --only functions:hijabLookbook

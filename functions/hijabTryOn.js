@@ -108,11 +108,12 @@ function validateImageInput(dataUrl, label) {
    إضافي: نفس النداء يرجّع none + الألوان المطلوبة بالترتيب. */
 const NO_BANDANA_TOKEN = "none";
 const BANDANA_CELLS = 3;
-function computeGridCells(withBandana, bandanaColors) {
+function computeGridCells(withBandana, bandanaColors, includeNoBandanaCell) {
   if (!withBandana) return null;
   const real = (Array.isArray(bandanaColors) ? bandanaColors : [])
     .filter((c) => typeof c === "string" && c.length >= 2)
     .slice(0, BANDANA_CELLS);
+  if (includeNoBandanaCell === false) return real;
   return [NO_BANDANA_TOKEN].concat(real);
 }
 
@@ -150,9 +151,33 @@ function outputImageConfig(model, quality, cellCount) {
       💰 اللون **مش** في البرومبت عن قصد: بنولّد بلون فاتح محايد مرة
          واحدة، وكل الألوان التانية بتتعمل بالكود على الجهاز مجانًا
          (تغيير اللون بيحافظ على الطيّات والظلال — اتجرّب فعليًا). */
+/* ============================================================
+   🧕 شكل اللفة — القرار البصري الوحيد اللي بنفرضه على الموديل
+   ------------------------------------------------------------
+   ⚠️ البرومبت القديم كان بيقول "حط الطرحة حوالين الرأس والرقبة
+      والكتفين" وبس. الجملة دي مبتوصفش لفة، فالموديل كان بيختار
+      أبسط حاجة: طرحة مشدودة تحت الدقن وأطراف مدارية — شكل تقليدي
+      مش شكل البراند.
+   ✅ الوصف ده مأخوذ من صور المنتجات نفسها: لفة واحدة حوالين
+      الرقبة، طرف طويل سايب قدام على الكتف، قماش مرتخي بطيّات
+      طبيعية، من غير دبابيس.
+   📝 لو حبيت تغيّر الاستايل بعدين، غيّر النص ده وانشر الدالة —
+      مفيش أي مكان تاني بيوصف اللفة. */
+const DRAPE_STYLE = [
+  "HIJAB STYLING (mandatory): style it as a modern, relaxed draped wrap.",
+  "Wrap the scarf once around the neck, then let ONE long end fall loosely down the front over the shoulder and chest, reaching roughly mid-torso.",
+  "The other end stays shorter and rests over the opposite shoulder.",
+  "Keep the fabric soft, airy and slightly voluminous with natural crinkle, loose folds and gentle movement.",
+  "Cover the neck fully but comfortably. Do NOT pin or pull it tight under the chin, and do NOT wrap it flat against the jaw.",
+  "Let it sit slightly loose over the crown so it frames the face softly, with a little volume at the top of the head.",
+  "No visible pins, clips, knots or brooches.",
+  "Overall look: contemporary, effortless, editorial fashion styling."
+].join(" ");
+
 function buildTryOnPrompt(opts) {
   const withBandana = !!(opts && opts.withBandana);
-  const cells = computeGridCells(withBandana, opts && opts.bandanaColors);
+  const includeNoBandanaCell = !!(!(opts && opts.includeNoBandanaCell === false));
+  const cells = computeGridCells(withBandana, opts && opts.bandanaColors, includeNoBandanaCell);
   const gridMode = !!(cells && cells.length > 1);
   const lines = [
     "Create a photorealistic virtual hijab try-on using IMAGE 1 as the immutable base photograph.",
@@ -162,50 +187,54 @@ function buildTryOnPrompt(opts) {
     "Preserve the customer's identity exactly: face, facial proportions, skin texture and tone, expression, body, clothes, background, pose, camera perspective and lighting.",
     "Do not beautify, reshape, retouch, zoom, crop closer, or change the customer.",
     "Replace only the hair/head-covering area and add the hijab naturally around the head, neck and shoulders.",
-    "WRAP GEOMETRY: style this rectangular scarf like a contemporary two-long-ends hijab. Frame the face with a smooth, close-fitting single layer, bring the fabric under the chin, and wrap it loosely ONCE around the neck.",
-    "Bring BOTH distinct scarf ends forward: one long loose end hanging vertically down the left front of the torso and the other long loose end hanging vertically down the right front. Keep both ends visibly separate and let the actual product fringe and borders appear only where present in IMAGE 2.",
-    "Keep the central chest area between the two hanging ends partly visible. No broad triangular bib across the chest, no cape, shawl, poncho, khimar, one-sided diagonal blanket, or fabric covering the whole chest.",
-    "No stacked neck coils, oversized folds, sculpted turban, or extra fabric bulk. The two ends must remain long, soft, natural, and physically continuous with the scarf around the head.",
-    "This is a WRAPPING STYLE reference only: do not copy another model, face, outfit, background, scarf color, print, border or fabric. The ONLY scarf product is IMAGE 2; preserve its actual dimensions, color, pattern, texture, opacity, border and fringe.",
+    DRAPE_STYLE,
     "Reproduce the exact hijab product from IMAGE 2: same color, fabric texture, weave, pattern, embroidery, border, stripes, trim and edge details.",
     "The hijab must look physically worn with realistic folds, shadows, depth and occlusion."
   ];
+
+  if (withBandana) {
+    lines.push(
+      "The woman may also wear a thin under-scarf bandana UNDER the hijab.",
+      "Only a narrow 3 to 4 cm strip of bandana may be visible along the forehead hairline.",
+      "Do not pull the hijab back and do not let the bandana become the main head covering.",
+      "The hijab must remain dominant and forward, and the bandana must stay subtle."
+    );
+  }
 
   if (gridMode) {
     const n = cells.length;
     const layout = computeGridLayout(n);
     lines.push(
-      "Only the colored-bandana cells have a separate under-scarf bandana. In the NO-bandana cell, the scarf touches the forehead directly: NO undercap, black line, contrasting strip, hidden headband, or extra inner layer.",
-      "Only a narrow 3 to 4 cm strip of bandana may be visible along the forehead hairline.",
-      "Do not pull the hijab back and do not let the bandana become the main head covering.",
       "OUTPUT FORMAT IS STRICT:",
       "Return ONE image containing exactly " + n + " equal cells arranged as " + layout.rows + " row(s) by " + layout.cols + " column(s).",
       "There are exactly " + n + " cells and every cell is filled. Do not invent any extra cell.",
-      "FIRST create one canonical finished portrait of the customer wearing the EXACT hijab from IMAGE 2. Then duplicate that finished portrait unchanged into every cell.",
       "EVERY cell must contain the FULL SAME CUSTOMER PORTRAIT from IMAGE 1 wearing the SAME HIJAB from IMAGE 2.",
-      "LOCK THE HIJAB PRODUCT before making variants: its base color, print, border, texture, folds and drape are immutable and must remain identical pixel-for-pixel in appearance across all cells.",
-      "Bandana color words refer ONLY to the small under-scarf strip visible at the forehead. They NEVER describe the hijab, scarf border, scarf edge, scarf shadow, clothes or background. Do not draw a colored line along the scarf border or on either hanging end.",
-      "ANATOMICAL BOUNDARY: the bandana is a short forehead-only insert ending at the left and right temples, completely hidden beneath the hijab elsewhere. It does NOT continue down the cheeks, beneath the chin, around the neck, onto the shoulders, or along either hanging scarf end. In ALL cells the fabric immediately under the chin and around the neck is ONLY the original hijab from IMAGE 2, with its original color and print; never add a contrasting neck ring, piping, collar, undercap edge, or colored trim.",
-      "Never recolor any part of the hijab to white, black, beige, off-white or any requested bandana color unless that exact color is already part of IMAGE 2.",
       "The face, body, clothes, background, hijab drape, framing, camera distance, zoom and lighting must be visually identical in every cell.",
-      "The ONLY intended difference between cells is the small visible forehead bandana strip: absent in the no-bandana cell, colored only inside that strip in the other cells.",
+      "The ONLY intended difference between cells is bandana visibility/color.",
       "Fill cells left-to-right, then top-to-bottom in this exact order:",
       cells.map(function(c, i){
-        return "cell " + (i + 1) + ": " + (c === NO_BANDANA_TOKEN
-          ? "NO bandana or undercap exists at all; no dark forehead line or inner fabric; the exact scarf from IMAGE 2 directly frames the forehead."
-          : "bandana strip color = " + c + ".");
+        return "cell " + (i + 1) + ": bandana strip color = " + c + ".";
       }).join("\n"),
       "Do not swap, repeat, merge, or reorder colors.",
       "Use only very thin uniform separators between cells. No labels, text, numbers, decorative borders, or watermarks."
     );
   } else {
-    lines.push(
-      "Return ONE finished realistic customer photograph only.",
-      "No grid, collage, side-by-side, before/after, labels, product-only view, or alternate angle."
-    );
+    if (withBandana && cells && cells.length === 1) {
+      lines.push(
+        "Return ONE finished realistic customer photograph only.",
+        "Use a visible thin bandana strip color = " + cells[0] + ".",
+        "No grid, collage, side-by-side, before/after, labels, product-only view, or alternate angle."
+      );
+    } else {
+      lines.push(
+        "Return ONE finished realistic customer photograph only.",
+        "No grid, collage, side-by-side, before/after, labels, product-only view, or alternate angle."
+      );
+    }
   }
   return lines.join("\n");
 }
+
 
 /* مفتاح يوم القاهرة لتليفون — الحارس بيتصفّر كل يوم قاهرة (المالك
    أحيانًا بره مصر، فمينفعش نعتمد على ساعة السيرفر المحلية). */
@@ -229,7 +258,22 @@ function guardDecide(currentCount, cap) {
 
 /* استخراج الصورة من رد Gemini — بيدوّر على أول جزء فيه inlineData
    (صورة). مفيش صورة = خطأ (بيتحوّل لرسالة ودّية). */
+/* 🛡️ حماية المحتوى (أبل — Guideline 1.2): فلاتر Gemini على أشد درجة،
+   وأي رد محجوب بيرجع للعميلة برسالة واضحة من غير صورة. */
+const SAFETY_SETTINGS = [
+  "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_HARASSMENT",
+  "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_DANGEROUS_CONTENT"
+].map((category) => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" }));
+const BLOCKED_FINISH = ["SAFETY", "PROHIBITED_CONTENT", "IMAGE_SAFETY", "BLOCKLIST", "SPII", "IMAGE_PROHIBITED_CONTENT"];
+const BLOCKED_ERR = "الصورة دي مش مناسبة للتجربة. استخدمي صورة واضحة ليكِ بلبس محتشم 🙏";
+function isBlockedResponse(api) {
+  if (api && api.promptFeedback && api.promptFeedback.blockReason) return true;
+  const c = api && Array.isArray(api.candidates) && api.candidates[0];
+  return !!(c && BLOCKED_FINISH.indexOf(String(c.finishReason || "")) >= 0);
+}
+
 function extractImageFromResponse(api) {
+  if (isBlockedResponse(api)) throw new Error("BLOCKED_SAFETY");
   const cands = api && api.candidates;
   if (!Array.isArray(cands) || !cands.length) throw new Error("NO_CANDIDATES");
   const parts = cands[0] && cands[0].content && cands[0].content.parts;
@@ -247,6 +291,8 @@ function extractImageFromResponse(api) {
 /* تحويل أي خطأ داخلي لرسالة ودّية — **الخام عمره ما بيخرج**. */
 function mapError(err) {
   // كل الأخطاء بتوصل العميلة بنفس الرسالة الودّية. التفصيل للّوجز بس.
+  // استثناء: الصورة اتحجبت من فلتر المحتوى — نقولها السبب علشان تغيّر الصورة.
+  if (err && err.message === "BLOCKED_SAFETY") return BLOCKED_ERR;
   return FRIENDLY_ERR;
 }
 
@@ -265,13 +311,12 @@ async function callGeminiImage(opts) {
     parts.push({ inline_data: { mime_type: img.mime, data: img.b64 } });
   }
   const generationConfig = { responseModalities: ["IMAGE"] };
-  // imageConfig صريح (من الأتيليه) بيكسب؛ null = من غير إعداد خالص
-  const imageConfig = opts.imageConfig !== undefined ? opts.imageConfig
-    : outputImageConfig(model, quality, cellCount);
+  const imageConfig = outputImageConfig(model, quality, cellCount);
   if (imageConfig) generationConfig.imageConfig = imageConfig;
   const body = {
     contents: [{ role: "user", parts }],
-    generationConfig
+    generationConfig,
+    safetySettings: SAFETY_SETTINGS
   };
   const res = await fetch(url, {
     method: "POST",
@@ -328,6 +373,7 @@ exports.hijabTryOn = onCall(
     //    التوليد بيطلّع بندانة فاتحة محايدة، والألوان بتتعمل بالكود
     //    على جهاز العميلة مجانًا. أقل مدخلات = أقل سطح خطأ.
     const withBandana = data.withBandana === true;
+    const includeNoBandanaCell = data.includeNoBandanaCell === false ? false : true;
     /* 🎨 ألوان البندانة المتاحة — البايعة بتحددها مع المنتج.
        بنقيّدها ونظّفها: نصوص قصيرة، ٣ بالظبط (شبكة ٢×٢ مليانة —
        شوف computeGridCells)، ومن غير محارف غريبة تلخبط
@@ -367,9 +413,10 @@ exports.hijabTryOn = onCall(
         apiKey: GEMINI_API_KEY.value(),
         model: cfg.model,
         quality: cfg.quality,
-        cellCount: withBandana ? computeGridCells(true, bandanaColors).length : 1,
+        cellCount: withBandana ? Math.max(1, computeGridCells(true, bandanaColors, includeNoBandanaCell).length) : 1,
         prompt: buildTryOnPrompt({ withBandana: withBandana,
-                                    bandanaColors: bandanaColors }),
+                                    bandanaColors: bandanaColors,
+                                    includeNoBandanaCell: includeNoBandanaCell }),
         images: [
           { mime: customer.mime, b64: customer.b64 },
           { mime: product.mime, b64: product.b64 }
@@ -383,7 +430,7 @@ exports.hijabTryOn = onCall(
            بندانة) وبعدها الألوان المطلوبة. العميل بيقص الخانات على
            أساس الترتيب ده بالظبط. null = صورة عادية مش شبكة (مفيش
            بندانة اتطلبت خالص). */
-        bandanaColors: computeGridCells(withBandana, bandanaColors)
+        bandanaColors: computeGridCells(withBandana, bandanaColors, includeNoBandanaCell)
         // 🔒 بنرجّع الصورة وخلاص. متتخزّنش عندنا.
       };
     } catch (e) {
@@ -408,9 +455,11 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports.guardDecide = guardDecide;
   module.exports.extractImageFromResponse = extractImageFromResponse;
   module.exports.mapError = mapError;
-  module.exports.callGeminiImage = callGeminiImage;
   module.exports.DEFAULTS = DEFAULTS;
   module.exports.MIME_ALLOWED = MIME_ALLOWED;
   module.exports.MAX_IMAGE_BYTES = MAX_IMAGE_BYTES;
   module.exports.FRIENDLY_ERR = FRIENDLY_ERR;
+  module.exports.BLOCKED_ERR = BLOCKED_ERR;
+  module.exports.SAFETY_SETTINGS = SAFETY_SETTINGS;
+  module.exports.isBlockedResponse = isBlockedResponse;
 }
