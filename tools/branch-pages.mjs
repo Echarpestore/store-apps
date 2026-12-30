@@ -148,7 +148,7 @@ function branchPage(b) {
 ${qa.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
 <h2>فروع إيشارب التانية</h2>
 <div class="others">${others}<a href="/branches/">كل الفروع</a></div>
-<footer><a href="/">echarpe.store</a> · <a href="/loyalty/">نادي العملاء</a></footer>
+<footer><a href="/">echarpe.store</a> · <a href="/loyalty/">نادي العملاء</a> · <a href="/apply/">💼 وظائف</a></footer>
 </main></body></html>
 `;
 }
@@ -171,7 +171,7 @@ function indexPage() {
   <p class="lead">${HOURS.ar}</p>
 </header>
 ${cards}
-<footer><a href="/atelier/?lang=ar">اطلبي أونلاين</a> · <a href="/loyalty/">نادي العملاء</a></footer>
+<footer><a href="/atelier/?lang=ar">اطلبي أونلاين</a> · <a href="/loyalty/">نادي العملاء</a> · <a href="/apply/">💼 وظائف</a></footer>
 </main></body></html>
 `;
 }
