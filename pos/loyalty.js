@@ -317,9 +317,9 @@ async function saveLoyaltyConfig(){
 // 📱 توليد QR لتحميل التطبيق — بعلامة الفرع للتتبع
 function generateAppQR(){
   var app = document.getElementById('qrApp').value;
-  var base = 'https://www.echarpe.store/' + app + '/';
+  // 📲 /get/: آيفون ← App Store · أندرويد ← Google Play · غير كده ← التطبيق من المتصفح
   var src = 'qr-' + (currentBranch||'').replace(/\s+/g,'-');
-  var url = base + '?src=' + encodeURIComponent(src);
+  var url = 'https://www.echarpe.store/get/?' + (app==='glow' ? 'b=glow&' : '') + 'src=' + encodeURIComponent(src);
   var img = 'https://api.qrserver.com/v1/create-qr-code/?size=340x340&margin=2&data=' + encodeURIComponent(url);
   document.getElementById('qrCanvasBox').innerHTML = '<img id="qrImg" src="'+img+'" style="width:220px; height:220px;">';
   document.getElementById('qrLinkTxt').textContent = url;
