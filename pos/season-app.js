@@ -40,6 +40,57 @@ function state(nowMs, c){
   if(t < d.e + EID_DAYS) return { kind: 'eid', day: t - d.e + 1 };
   return { kind: 'none' };
 }
+/* 🕌 مواقيت الصلاة — طريقة الهيئة المصرية العامة للمساحة (الفجر 19.5° · المغرب = الغروب)، القاهرة.
+   متراجعة على مواقيت منشورة (مارس/أبريل/ديسمبر) بفرق دقيقة على الأكتر. */
+var CAIRO = { lat: 30.0444, lng: 31.2357 };
+function jdOf(y, m, d){ if(m <= 2){ y--; m += 12; } var A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4); return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5; }
+function sunAt(jd){
+  var D = jd - 2451545.0, R = Math.PI / 180;
+  var g = (357.529 + 0.98560028 * D) % 360, q = (280.459 + 0.98564736 * D) % 360;
+  var L = (q + 1.915 * Math.sin(g * R) + 0.020 * Math.sin(2 * g * R)) % 360, e = 23.439 - 0.00000036 * D;
+  var RA = Math.atan2(Math.cos(e * R) * Math.sin(L * R), Math.cos(L * R)) / R / 15;
+  var eq = q / 15 - (((RA % 24) + 24) % 24); eq = (((eq + 12) % 24) + 24) % 24 - 12;
+  return { decl: Math.asin(Math.sin(e * R) * Math.sin(L * R)) / R, eq: eq };
+}
+/* فرق توقيت القاهرة بالساعات في اللحظة دي (بيحسب الصيفي لوحده) */
+function cairoOffset(ms){
+  try{
+    var p = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms));
+    var o = {}; p.forEach(function(x){ o[x.type] = x.value; });
+    var asUtc = Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute);
+    return Math.round((asUtc - Math.floor(ms / 6e4) * 6e4) / 36e5 * 4) / 4;
+  }catch(e){ return 2; }
+}
+/* { fajr, maghrib } كـ ms (UTC) لليوم اللي رقمه dn (أيام من 1970) في القاهرة */
+function prayerDay(dn){
+  var dt = new Date(dn * 864e5), y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate(), R = Math.PI / 180;
+  var J = jdOf(y, m, d) - CAIRO.lng / 360;
+  var noon = 12 - sunAt(J + 0.5).eq;
+  function hAngle(ang, t){ var s = sunAt(J + t); return Math.acos((-Math.sin(ang * R) - Math.sin(s.decl * R) * Math.sin(CAIRO.lat * R)) / (Math.cos(s.decl * R) * Math.cos(CAIRO.lat * R))) / R / 15; }
+  var utcH = function(h){ return h - CAIRO.lng / 15; };                 // ساعات «محلية شمسية» ← UTC
+  var fajr = utcH(noon - hAngle(19.5, 5 / 24)), mag = utcH(noon + hAngle(0.833, 18 / 24));
+  var r = function(h){ return dn * 864e5 + Math.floor(h * 60) * 6e4; };   // تقريب لتحت زي الجداول المنشورة
+  return { fajr: r(fajr), maghrib: r(mag) };
+}
+function clockAr(ms){
+  var off = cairoOffset(ms), t = new Date(ms + off * 36e5), h = t.getUTCHours(), mi = t.getUTCMinutes();
+  var pm = h >= 12, h12 = h % 12 || 12;
+  return h12 + ':' + (mi < 10 ? '0' : '') + mi + (pm ? ' م' : ' ص');
+}
+function leftAr(ms){
+  var m = Math.max(0, Math.ceil(ms / 6e4)), h = Math.floor(m / 60), mm = m % 60;
+  if(h && mm) return (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h + ' ساعات') + ' و' + mm + ' دقيقة';
+  if(h) return h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h + ' ساعات';
+  return mm <= 1 ? 'دقيقة' : mm + ' دقيقة';
+}
+/* حالة الصيام دلوقتي: { fajr, maghrib, line } */
+function fastInfo(nowMs){
+  var dn = cairoDay(nowMs), p = prayerDay(dn), line;
+  if(nowMs < p.fajr) line = '⏳ باقي ' + leftAr(p.fajr - nowMs) + ' على الإمساك';
+  else if(nowMs < p.maghrib) line = '⏳ باقي ' + leftAr(p.maghrib - nowMs) + ' على الفطار';
+  else { var nx = prayerDay(dn + 1); line = 'فطار شهي 🤍 · الإمساك بكرة ' + clockAr(nx.fajr); }
+  return { fajr: p.fajr, maghrib: p.maghrib, line: line };
+}
 function dayWord(n){ return n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : (n <= 10 ? n + ' أيام' : n + ' يوم'); }
 
 var CSS_ID = 'season-css';
@@ -55,20 +106,52 @@ function ensureCss(){
     + '.season-card b{display:block;font-size:16px;font-weight:900}'
     + '.season-card small{display:block;font-size:12.5px;opacity:.85;margin-top:3px}'
     + '.season-card.eid{background:linear-gradient(135deg,#B34571,#D65D8B);color:#fff}'
-    + '.season-card.eid .sc-num{color:#fff}';
+    + '.season-card.eid .sc-num{color:#fff}'
+    + '.season-card.ramadan{display:block;padding:16px 18px 12px}'
+    + '.season-card .sc-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}'
+    + '.season-card .sc-head b{display:inline;font-size:17px}'
+    + '.season-card .sc-head span{font-size:12.5px;opacity:.85}'
+    + '.season-card .sc-eid{margin-inline-start:auto;background:#FFD678;color:#1F2A44;font-weight:900;border-radius:99px;padding:3px 10px;font-size:12px!important;opacity:1!important}'
+    + '.season-card .sc-times{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}'
+    + '.season-card .sc-times div{background:rgba(255,255,255,.08);border:1px solid rgba(255,214,120,.25);border-radius:14px;padding:10px 12px}'
+    + '.season-card .sc-times small{display:block;font-size:11.5px;opacity:.8;margin:0}'
+    + '.season-card .sc-times b{display:block;font-size:22px;color:#FFD678;font-variant-numeric:tabular-nums;margin-top:2px}'
+    + '.season-card .sc-live{margin-top:10px;font-weight:800;font-size:14px}'
+    + '.season-card .sc-note{font-size:10.5px;opacity:.6;margin-top:2px}';
   (document.head || document.documentElement).appendChild(s);
+}
+/* 🌙 كارت رمضان: يوم كام · الفجر (الإمساك) · المغرب (الفطار) · باقي على الفطار/الإمساك لايف · وفي العشر الأواخر باقي على العيد */
+function ramadanHtml(s){
+  var f = fastInfo(Date.now());
+  var eid = s.day >= 21 ? '<span class="sc-eid">🎉 باقي ' + dayWord(s.days) + ' على العيد</span>' : '';
+  return '<div class="season-card ramadan" role="note">'
+    + '<div class="sc-head"><b>رمضان كريم 🌙</b><span>يوم ' + s.day + '</span>' + eid + '</div>'
+    + '<div class="sc-times">'
+    +   '<div><small>الفجر · الإمساك</small><b>' + clockAr(f.fajr) + '</b></div>'
+    +   '<div><small>المغرب · الفطار</small><b>' + clockAr(f.maghrib) + '</b></div>'
+    + '</div>'
+    + '<div class="sc-live" data-season-live>' + f.line + '</div>'
+    + '<div class="sc-note">بتوقيت القاهرة</div>'
+    + '</div>';
+}
+var liveTimer = null;
+function startLive(){
+  if(liveTimer || typeof document === 'undefined' || typeof setInterval === 'undefined') return;
+  liveTimer = setInterval(function(){
+    var el = document.querySelector('[data-season-live]'); if(!el) return;
+    try{ el.textContent = fastInfo(Date.now()).line; }catch(e){}
+  }, 30000);
 }
 function homeHtml(c){
   var s = state(Date.now(), c);
   if(s.kind === 'none') return '';
   ensureCss();
+  if(s.kind === 'first' || s.kind === 'ramadan') startLive();
   var num = '', title = '', sub = '', cls = 'season-card', icon = '🌙';
   if(s.kind === 'before'){
     num = s.days; title = 'باقي ' + dayWord(s.days) + ' على رمضان'; sub = '';
-  } else if(s.kind === 'first'){
-    title = 'رمضان كريم — أول يوم رمضان'; sub = 'كل سنة وانتِ طيبة 🤍 · باقي ' + dayWord(s.days) + ' على العيد';
-  } else if(s.kind === 'ramadan'){
-    num = s.days; title = 'باقي ' + dayWord(s.days) + ' على العيد'; sub = 'رمضان كريم · يوم ' + s.day + ' — اطلبي طرحة العيد بدري';
+  } else if(s.kind === 'first' || s.kind === 'ramadan'){
+    return ramadanHtml(s);
   } else {
     cls += ' eid'; icon = '🎉'; title = 'عيد سعيد'; sub = 'كل سنة وانتِ طيبة 🤍';
   }
@@ -104,7 +187,7 @@ function railTitle(c, def){
   var k = state(Date.now(), c).kind;
   return k === 'before' ? def : k === 'eid' ? 'طرح العيد ✨' : 'اختاري طرحة العيد 🌙';
 }
-var api = { homeHtml: homeHtml, state: state, themeOn: themeOn, applyTheme: applyTheme, railTitle: railTitle, DEF: DEF };
+var api = { homeHtml: homeHtml, state: state, themeOn: themeOn, applyTheme: applyTheme, railTitle: railTitle, prayerDay: prayerDay, fastInfo: fastInfo, clockAr: clockAr, cairoDay: cairoDay, DEF: DEF };
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.Season = api;
 })(typeof window !== 'undefined' ? window : this);
