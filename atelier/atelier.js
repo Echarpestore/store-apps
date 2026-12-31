@@ -190,7 +190,7 @@
   })();
 
   /* ---------------- المنتجات ---------------- */
-  function loadProducts() {
+  function loadProducts(onPartial) {
     var house = AC.houseCollection("collection/");
     var houseLines = house.map(function (p) { return p.line; });
     AC.useCats(AC.catsFrom(null, houseLines));               // لحد ما أقسام صفحة الإدارة توصل
@@ -210,14 +210,16 @@
       if (!admin.length) return shop.concat(house);
       // قطع دار جديدة اللوحة لسه ما شافتهاش بتظهر برضه (أول الموقع)
       var fresh = AC.houseUnseen(adminDoc, "collection/");
-      // قطع صفحة الإدارة: المصغّرة بتتحمّل دلوقتي، والكاملة وقت الحاجة
-      return Promise.all(admin.map(function (p) {
+      // قطع صفحة الإدارة: المصغّرة بتتحمّل على دفعات (١٦ في نفس الوقت + إعادة لو وقعت)،
+      // واللي وصل بيترسم أول بأول — والكاملة وقت الحاجة
+      return AC.loadInBatches(admin, function (p) {
         return col.doc(AC.ADMIN_DOC + "_t_" + p.docId).get().then(function (d) {
           var img = d.exists ? d.data().img : "";
           if (AC.isImageDataUrl(img)) { p.img = img; return p; }
-          return null;
-        }).catch(function () { return null; });
-      })).then(function (list) { return fresh.concat(shop, list.filter(Boolean)); });
+          return null;                       // مفيش صورة فعلًا — مش غلط شبكة
+        });
+      }, { onProgress: function (got, n, all) { if (onPartial && n < all) onPartial(fresh.concat(shop, got)); } })
+        .then(function (list) { return fresh.concat(shop, list.filter(Boolean)); });
     }).catch(function () { return house; });
   }
 
@@ -1505,12 +1507,20 @@
     var mc = document.querySelector(".more-card p"); if (mc) mc.textContent = SITE.chatText;
   }
 
-  Promise.all([loadProducts(), loadSite()]).then(function (r) {
-    var items = r[0];
+  /* 🚚 رسم أول بأول وهي بتحمّل — الكروت بتظهر مع كل دفعة صور */
+  var gotAll = false;
+  function applyProducts(items) {
     state.products = items;
     items.forEach(function (p) { AC.localizeProduct(p, LANG); state.byId[p.id] = p; });
     buildModels();
-    renderHero(); renderFilters(); renderGrid(); syncBagCount(); updateDock();
+    renderFilters(); renderGrid();
+  }
+  var productsReady = loadProducts(function (partial) { if (!gotAll && partial.length) applyProducts(partial); });
+  Promise.all([productsReady, loadSite()]).then(function (r) {
+    var items = r[0];
+    gotAll = true;
+    applyProducts(items);
+    renderHero(); syncBagCount(); updateDock();
     var saved = LS ? PC.readFace(LS) : "";
     updateLd(); renderWall();
     // 🔗 لينك قطعة بعينها (?p=<id>) — من إعلان أو مشاركة: بتتفتح على طول

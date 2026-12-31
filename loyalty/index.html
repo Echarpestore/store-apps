@@ -44,7 +44,7 @@ if(!window.gapi) window.gapi = { iframes: { Iframe: function(){}, getContext: fu
 <!-- 🛍️ محرك الأوردرات — **نفس الملف** اللي POS والموقع بيقروه -->
 <script src="../pos/orders-core.js?v=2"></script>
 <!-- 🪞 v722: نفس منطق المجموعة بتاع الأتيليه (الموديلات والأقسام وقطع الدار) -->
-<script src="../atelier/atelier-core.js?v=722"></script>
+<script src="../atelier/atelier-core.js?v=2612310100"></script>
 <script>try{ if(window.i18nInit) i18nInit(); }catch(e){}</script>
 
 <style>
@@ -3069,12 +3069,14 @@ function loadAtelierShop(){
     (shopCatalog || []).forEach(function(p){
       if(p && p.barcode && p.active === true && Number(p.onlineQty) > 0 && Number(p.price) > 0) cat[String(p.barcode)] = p;
     });
-    return Promise.all(admin.map(function(p){   // v725: كل القطع زي الموقع بالظبط — من غير حد أقصى
+    // v787: كل القطع زي الموقع بالظبط — على دفعات (١٦ مع بعض + إعادة لو القراءة وقعت)،
+    // واللي وصل بيترسم أول بأول. قبل كده أي قراءة تقع كانت القطعة بتختفي (ظهر ٧ موديل بدل ١٦).
+    var oneAdmin = function(p){
       var bc = String(p.barcode || '').trim();
       var thumb = col.doc('atelier_echarpe_t_' + p.docId).get().then(function(t){
         var v = t.exists ? String(t.data().img || '') : '';
         return /^data:image\//.test(v) ? v : '';
-      }).catch(function(){ return ''; });
+      });
       var inv = (!bc || cat[bc]) ? Promise.resolve(null)
         : db.collection(COL_INVENTORY).doc(bc).get().then(function(x){ return x.exists ? x.data() : null; }).catch(function(){ return null; });
       return Promise.all([thumb, inv]).then(function(x){
@@ -3082,7 +3084,21 @@ function loadAtelierShop(){
         p.img = x[0];
         return atlPiece(p, bc, cat[bc], x[1]);
       });
-    })).then(function(list){
+    };
+    var adminLoad = (AC && AC.loadInBatches)
+      ? AC.loadInBatches(admin, oneAdmin, { onProgress: function(got, n, all){ if(n < all) atlApply(house, got, false); } })
+      : Promise.all(admin.map(function(p){ return oneAdmin(p).catch(function(){ return null; }); }));
+    return adminLoad.then(function(list){ atlApply(house, list, true); });
+  }).catch(function(e){
+    console.warn('atelier shop', e && e.code);
+    _atelierReady = true;
+    if(currentTab === 'shop') renderShop();
+  });
+}
+/* بيجمّع القطع موديلات ويرسم — بيتنده مع كل دفعة صور، والأخيرة done=true */
+function atlApply(house, list, done){
+  var AC = atlCore();
+  (function(){
       var seen = {}, pieces = [];
       house.map(function(h){ return atlPiece(h, '', null, null); }).concat(list.filter(Boolean)).forEach(function(p){
         if(seen[p.key]) return; seen[p.key] = 1; pieces.push(p);
@@ -3097,16 +3113,13 @@ function loadAtelierShop(){
           _atlByKey[p.key] = p;
         });
       });
-      _atelierItems = pieces; _atlModels = models; _atelierReady = true;
+      _atelierItems = pieces; _atlModels = models;
+      if(done) _atelierReady = true;
+      if(!done && _shopOpenItem) return;   // العميلة فاتحة قطعة — مانغيّرش اللي قدامها لحد الآخر
       if(currentTab === 'shop' || _shopOpenItem) renderShop();
       if(_shopOpenItem && _atlByKey[_shopOpenItem.key]) renderShopDetail();
-      if(currentTab === 'card') renderCard();
-    });
-  }).catch(function(e){
-    console.warn('atelier shop', e && e.code);
-    _atelierReady = true;
-    if(currentTab === 'shop') renderShop();
-  });
+      if(done && currentTab === 'card') renderCard();
+  })();
 }
 
 /* 🗂️ الموديلات اللي بتتعرض: منتجات الأونلاين (كل منتج موديل لوحده) +

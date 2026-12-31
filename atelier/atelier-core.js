@@ -425,7 +425,43 @@
     };
   }
 
+  /* 🚚 تحميل صور القطع على دفعات — v2612310100
+     ليه: كانت ١١٢ قراءة بتتبعت مرة واحدة، وأي قراءة تقع على شبكة موبايل
+     ضعيفة كانت بتتبلع (catch → null) فالقطعة بتختفي من غير ما حد يعرف —
+     ومرة ظهر «الكل ٢» بدل ١٦. دلوقتي: ١٦ في نفس الوقت (اتقاس: ١١٢ صورة في ~٦ ثواني، وأول كروت بعد ثانية)، كل قراءة بتتعاد
+     لحد مرتين، وonProgress بيرسم اللي وصل أول بأول.
+     fetchOne(item) → Promise<قيمة | null>؛ null = مش موجودة فعلًا (مفيش إعادة).
+     النتيجة بنفس ترتيب items، والمتاخدش = null. */
+  function loadInBatches(items, fetchOne, opts) {
+    opts = opts || {};
+    var limit = Math.max(1, opts.concurrency || 16), retries = opts.retries == null ? 2 : opts.retries;
+    var wait = opts.wait || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var out = new Array(items.length), next = 0, done = 0, lastTick = 0;
+    function tick(force) {
+      if (!opts.onProgress) return;
+      var now = Date.now();
+      if (!force && done < items.length && now - lastTick < (opts.every || 350)) return;
+      lastTick = now;
+      try { opts.onProgress(out.filter(function (x) { return x != null; }), done, items.length); } catch (e) {}
+    }
+    function attempt(i, n) {
+      return Promise.resolve().then(function () { return fetchOne(items[i]); }).catch(function (e) {
+        if (n >= retries) return null;
+        return wait(600 * (n + 1)).then(function () { return attempt(i, n + 1); });
+      });
+    }
+    function worker() {
+      if (next >= items.length) return Promise.resolve();
+      var i = next++;
+      return attempt(i, 0).then(function (v) { out[i] = v == null ? null : v; done++; tick(false); return worker(); });
+    }
+    var ws = [];
+    for (var k = 0; k < Math.min(limit, items.length); k++) ws.push(worker());
+    return Promise.all(ws).then(function () { return out; });
+  }
+
   var API = {
+    loadInBatches: loadInBatches,
     productJsonLd: productJsonLd,
     SITE_URL: SITE_URL,
     BATCH_SIZE: BATCH_SIZE,
